@@ -1,0 +1,585 @@
+package lofer
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestDoubleNegation(t *testing.T) {
+	proof := Lambda{Lambda{App{Variable{1}, Variable{0}}}}
+	theorem := Pi{Atom{"A"}, Pi{Pi{Atom{"A"}, False{}}, False{}}}
+
+	ctx := EmptyContext().AddGlobal("A", Universe{})
+	require.NoError(t, proof.HasType(ctx, theorem))
+}
+
+func TestValidProofs(t *testing.T) {
+	A := Atom{"A"}
+	B := Atom{"B"}
+	C := Atom{"C"}
+	F := False{}
+	not := func(x Expr) Expr { return Pi{x, F} }
+
+	baseCtx := func() *Context {
+		return EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("C", Universe{}).
+			AddGlobal("a", A).
+			AddGlobal("b", B).
+			AddGlobal("f", Pi{A, B}).
+			AddGlobal("g", Pi{B, C})
+	}
+
+	tests := []struct {
+		name    string
+		proof   Expr
+		theorem Expr
+	}{
+		{
+			name:    "identity (I combinator): A -> A",
+			proof:   Lambda{Variable{0}},
+			theorem: Pi{A, A},
+		},
+		{
+			name:    "constant / weakening (K combinator): A -> B -> A",
+			proof:   Lambda{Lambda{Variable{0}}},
+			theorem: Pi{A, Pi{B, A}},
+		},
+		{
+			name:    "second projection (K* combinator): A -> B -> B",
+			proof:   Lambda{Lambda{Variable{1}}},
+			theorem: Pi{A, Pi{B, B}},
+		},
+		{
+			name:    "curried modus ponens: A -> (A -> B) -> B",
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			theorem: Pi{A, Pi{Pi{A, B}, B}},
+		},
+		{
+			name:    "function application: (A -> B) -> A -> B",
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			theorem: Pi{Pi{A, B}, Pi{A, B}},
+		},
+		{
+			name:    "composition / hypothetical syllogism (B combinator): (A -> B) -> (B -> C) -> A -> C",
+			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{0}, Variable{2}}}}}},
+			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{A, C}}},
+		},
+		{
+			name:    "distribution of implication (S combinator): (A -> B -> C) -> (A -> B) -> A -> C",
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{2}}, App{Variable{1}, Variable{2}}}}}},
+			theorem: Pi{Pi{A, Pi{B, C}}, Pi{Pi{A, B}, Pi{A, C}}},
+		},
+		{
+			name:    "flip arguments (C combinator): (A -> B -> C) -> B -> A -> C",
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{2}}, Variable{1}}}}},
+			theorem: Pi{Pi{A, Pi{B, C}}, Pi{B, Pi{A, C}}},
+		},
+		{
+			name:    "contraction (W combinator): (A -> A -> B) -> A -> B",
+			proof:   Lambda{Lambda{App{App{Variable{0}, Variable{1}}, Variable{1}}}},
+			theorem: Pi{Pi{A, Pi{A, B}}, Pi{A, B}},
+		},
+		{
+			name:    "contraposition: (A -> B) -> ¬B -> ¬A",
+			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{0}, Variable{2}}}}}},
+			theorem: Pi{Pi{A, B}, Pi{not(B), not(A)}},
+		},
+		{
+			name:    "double negation introduction: A -> ¬¬A",
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			theorem: Pi{A, not(not(A))},
+		},
+		{
+			name:    "higher-order application: ((A -> B) -> C) -> (A -> B) -> C",
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			theorem: Pi{Pi{Pi{A, B}, C}, Pi{Pi{A, B}, C}},
+		},
+		{
+			name:    "curried partial application: (A -> B -> C) -> A -> (B -> C)",
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			theorem: Pi{Pi{A, Pi{B, C}}, Pi{A, Pi{B, C}}},
+		},
+		{
+			name:    "church numeral 0: (A -> A) -> A -> A",
+			proof:   Lambda{Lambda{Variable{1}}},
+			theorem: Pi{Pi{A, A}, Pi{A, A}},
+		},
+		{
+			name:    "church numeral 1: (A -> A) -> A -> A",
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			theorem: Pi{Pi{A, A}, Pi{A, A}},
+		},
+		{
+			name:    "church numeral 2: (A -> A) -> A -> A",
+			proof:   Lambda{Lambda{App{Variable{0}, App{Variable{0}, Variable{1}}}}},
+			theorem: Pi{Pi{A, A}, Pi{A, A}},
+		},
+		{
+			name:    "church numeral 3: (A -> A) -> A -> A",
+			proof:   Lambda{Lambda{App{Variable{0}, App{Variable{0}, App{Variable{0}, Variable{1}}}}}},
+			theorem: Pi{Pi{A, A}, Pi{A, A}},
+		},
+		{
+			name:    "church boolean true: A -> A -> A",
+			proof:   Lambda{Lambda{Variable{0}}},
+			theorem: Pi{A, Pi{A, A}},
+		},
+		{
+			name:    "church boolean false: A -> A -> A",
+			proof:   Lambda{Lambda{Variable{1}}},
+			theorem: Pi{A, Pi{A, A}},
+		},
+		{
+			name:    "global atom satisfies its declared type",
+			proof:   Atom{"a"},
+			theorem: A,
+		},
+		{
+			name:    "proof using global argument: (A -> B) -> B",
+			proof:   Lambda{App{Variable{0}, Atom{"a"}}},
+			theorem: Pi{Pi{A, B}, B},
+		},
+		{
+			name:    "proof composing global functions: A -> C",
+			proof:   Lambda{App{Atom{"g"}, App{Atom{"f"}, Variable{0}}}},
+			theorem: Pi{A, C},
+		},
+		{
+			name:    "proof returning global constant: A -> B",
+			proof:   Lambda{Atom{"b"}},
+			theorem: Pi{A, B},
+		},
+		{
+			name:    "direct global function application",
+			proof:   App{Atom{"g"}, App{Atom{"f"}, Atom{"a"}}},
+			theorem: C,
+		},
+		{
+			name:    "universe has type Universe",
+			proof:   Universe{},
+			theorem: Universe{},
+		},
+		{
+			name:    "false has type Universe",
+			proof:   False{},
+			theorem: Universe{},
+		},
+		{
+			name:    "type atom has type Universe",
+			proof:   A,
+			theorem: Universe{},
+		},
+		{
+			name:    "pi type has type Universe",
+			proof:   Pi{A, Pi{B, C}},
+			theorem: Universe{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, tt.proof.HasType(baseCtx(), tt.theorem))
+		})
+	}
+}
+
+func TestInvalidProofs(t *testing.T) {
+	A := Atom{"A"}
+	B := Atom{"B"}
+	C := Atom{"C"}
+	F := False{}
+	not := func(x Expr) Expr { return Pi{x, F} }
+
+	baseCtx := func() *Context {
+		return EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("C", Universe{}).
+			AddGlobal("a", A).
+			AddGlobal("f", Pi{A, B})
+	}
+
+	tests := []struct {
+		name    string
+		proof   Expr
+		theorem Expr
+		wantErr error
+	}{
+		{
+			name:    "wrong variable returned for K: λ. λ. #1 against A -> B -> A",
+			proof:   Lambda{Lambda{Variable{1}}},
+			theorem: Pi{A, Pi{B, A}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "wrong variable returned for K*: λ. λ. #0 against A -> B -> B",
+			proof:   Lambda{Lambda{Variable{0}}},
+			theorem: Pi{A, Pi{B, B}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "argument type mismatch in application",
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			theorem: Pi{B, Pi{Pi{A, C}, C}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "swapped function and argument in application",
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			theorem: Pi{A, Pi{Pi{A, B}, B}},
+			wantErr: ErrNotPiType,
+		},
+		{
+			name:    "over-applied function",
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{1}}, Variable{2}}}}},
+			theorem: Pi{Pi{A, B}, Pi{A, Pi{C, B}}},
+			wantErr: ErrNotPiType,
+		},
+		{
+			name:    "too few lambdas",
+			proof:   Lambda{Variable{0}},
+			theorem: Pi{A, Pi{B, A}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "too many lambdas",
+			proof:   Lambda{Lambda{Variable{0}}},
+			theorem: Pi{A, A},
+			wantErr: ErrNotPiType,
+		},
+		{
+			name:    "cannot prove False -> A without eliminator",
+			proof:   Lambda{Variable{0}},
+			theorem: Pi{F, A},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot prove double negation elimination: ¬¬A -> A",
+			proof:   Lambda{Variable{0}},
+			theorem: Pi{not(not(A)), A},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot prove A -> False",
+			proof:   Lambda{Variable{0}},
+			theorem: Pi{A, F},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "incomplete composition returns B instead of C",
+			proof:   Lambda{Lambda{Lambda{App{Variable{0}, Variable{2}}}}},
+			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{A, C}}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "variable index exceeds binder depth",
+			proof:   Lambda{Variable{1}},
+			theorem: Pi{A, A},
+			wantErr: ErrUnboundVariable,
+		},
+		{
+			name:    "negative variable index",
+			proof:   Lambda{Variable{-1}},
+			theorem: Pi{A, A},
+			wantErr: ErrUnboundVariable,
+		},
+		{
+			name:    "undefined global inside proof",
+			proof:   Lambda{App{Variable{0}, Atom{"missing"}}},
+			theorem: Pi{Pi{A, B}, B},
+			wantErr: ErrUndefinedGlobal,
+		},
+		{
+			name:    "global atom checked against wrong type",
+			proof:   Atom{"a"},
+			theorem: B,
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "unannotated lambda as application argument cannot be inferred",
+			proof:   Lambda{Lambda{App{Variable{0}, Lambda{App{Variable{2}, Variable{1}}}}}},
+			theorem: Pi{not(not(not(A))), not(A)},
+			wantErr: ErrCannotInfer,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.proof.HasType(baseCtx(), tt.theorem)
+			require.Error(t, err)
+			require.ErrorIs(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestInferType(t *testing.T) {
+	A := Atom{"A"}
+	B := Atom{"B"}
+	C := Atom{"C"}
+
+	ctx := EmptyContext().
+		AddGlobal("A", Universe{}).
+		AddGlobal("B", Universe{}).
+		AddGlobal("C", Universe{}).
+		AddGlobal("a", A).
+		AddGlobal("b", B).
+		AddGlobal("f", Pi{A, B}).
+		AddGlobal("g", Pi{B, C}).
+		AddGlobal("h", Pi{A, Pi{B, C}})
+	ctx.BindVar(A)
+	ctx.BindVar(Pi{A, B})
+
+	tests := []struct {
+		name string
+		expr Expr
+		want Expr
+	}{
+		{"universe", Universe{}, Universe{}},
+		{"false", False{}, Universe{}},
+		{"pi", Pi{A, B}, Universe{}},
+		{"type global", A, Universe{}},
+		{"value global", Atom{"a"}, A},
+		{"bound variable 0", Variable{0}, A},
+		{"bound variable 1", Variable{1}, Pi{A, B}},
+		{"application of bound variables", App{Variable{1}, Variable{0}}, B},
+		{"partial curried application", App{Atom{"h"}, Atom{"a"}}, Pi{B, C}},
+		{"full curried application", App{App{Atom{"h"}, Atom{"a"}}, Atom{"b"}}, C},
+		{"nested application", App{Atom{"g"}, App{Atom{"f"}, Atom{"a"}}}, C},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.expr.InferType(ctx)
+			require.NoError(t, err)
+			require.True(t, tt.want.Equals(got), "expected %v, got %v", tt.want, got)
+		})
+	}
+}
+
+func TestContext(t *testing.T) {
+	t.Run("bind, lookup, and unbind order", func(t *testing.T) {
+		ctx := EmptyContext()
+
+		_, ok := ctx.GetVarType(0)
+		require.False(t, ok)
+		_, ok = ctx.GetVarType(-1)
+		require.False(t, ok)
+
+		// Unbind on empty context should not panic.
+		ctx.UnbindVar()
+
+		idx0 := ctx.BindVar(Atom{"A"})
+		idx1 := ctx.BindVar(Atom{"B"})
+		require.Equal(t, 0, idx0)
+		require.Equal(t, 1, idx1)
+
+		v0, ok := ctx.GetVarType(0)
+		require.True(t, ok)
+		require.Equal(t, Atom{"A"}, v0)
+
+		v1, ok := ctx.GetVarType(1)
+		require.True(t, ok)
+		require.Equal(t, Atom{"B"}, v1)
+
+		ctx.UnbindVar()
+		_, ok = ctx.GetVarType(1)
+		require.False(t, ok)
+		v0, ok = ctx.GetVarType(0)
+		require.True(t, ok)
+		require.Equal(t, Atom{"A"}, v0)
+	})
+
+	t.Run("lambda cleans up bindings on success and error", func(t *testing.T) {
+		ctx := EmptyContext().AddGlobal("A", Universe{}).AddGlobal("B", Universe{})
+
+		require.NoError(t, Lambda{Variable{0}}.HasType(ctx, Pi{Atom{"A"}, Atom{"A"}}))
+		_, ok := ctx.GetVarType(0)
+		require.False(t, ok, "binding should be removed after successful check")
+
+		err := Lambda{Lambda{Variable{0}}}.HasType(ctx, Pi{Atom{"A"}, Pi{Atom{"B"}, Atom{"B"}}})
+		require.Error(t, err)
+		_, ok = ctx.GetVarType(0)
+		require.False(t, ok, "bindings should be removed after failed check")
+	})
+}
+
+func TestExprEquals(t *testing.T) {
+	samples := []Expr{
+		Universe{},
+		False{},
+		Atom{"A"},
+		Atom{"B"},
+		Variable{0},
+		Variable{1},
+		Lambda{Variable{0}},
+		Lambda{Variable{1}},
+		App{Variable{0}, Variable{1}},
+		App{Variable{1}, Variable{0}},
+		Pi{Atom{"A"}, Atom{"B"}},
+		Pi{Atom{"B"}, Atom{"A"}},
+	}
+
+	for i, a := range samples {
+		for j, b := range samples {
+			if i == j {
+				require.True(t, a.Equals(b), "%v should equal itself", a)
+			} else {
+				require.False(t, a.Equals(b), "%v should not equal %v", a, b)
+			}
+		}
+	}
+}
+
+func TestExprString(t *testing.T) {
+	tests := []struct {
+		name string
+		expr Expr
+		want string
+	}{
+		{"universe", Universe{}, "Universe"},
+		{"atom", Atom{"A"}, "A"},
+		{"false", False{}, "False"},
+		{"variable", Variable{0}, "#0"},
+		{"lambda", Lambda{Variable{0}}, "λ. #0"},
+		{"double negation proof", Lambda{Lambda{App{Variable{1}, Variable{0}}}}, "λ. λ. #1 #0"},
+		{"double negation theorem", Pi{Atom{"A"}, Pi{Pi{Atom{"A"}, False{}}, False{}}}, "A -> (A -> False) -> False"},
+		{"right-associative pi", Pi{Atom{"A"}, Pi{Atom{"B"}, Atom{"C"}}}, "A -> B -> C"},
+		{"left-nested pi", Pi{Pi{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A -> B) -> C"},
+		{"left-associative app", App{App{Atom{"f"}, Atom{"x"}}, Atom{"y"}}, "f x y"},
+		{"right-nested app", App{Atom{"f"}, App{Atom{"x"}, Atom{"y"}}}, "f (x y)"},
+		{"app of lambda", App{Lambda{Variable{0}}, Atom{"x"}}, "(λ. #0) x"},
+		{"app with lambda arg", App{Atom{"f"}, Lambda{Variable{0}}}, "f (λ. #0)"},
+		{"app with pi", App{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) (C -> D)"},
+		{"pi with app domain", Pi{App{Atom{"F"}, Atom{"A"}}, Atom{"B"}}, "F A -> B"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, fmt.Sprint(tt.expr))
+		})
+	}
+}
+
+func TestErrors(t *testing.T) {
+	t.Run("undefined global", func(t *testing.T) {
+		_, err := Atom{"X"}.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrUndefinedGlobal)
+
+		var target UndefinedGlobalError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, "X", target.Name)
+		require.Equal(t, `undefined global "X"`, err.Error())
+	})
+
+	t.Run("unbound variable", func(t *testing.T) {
+		ctx := EmptyContext()
+		ctx.BindVar(Atom{"A"})
+
+		_, err := Variable{2}.InferType(ctx)
+		require.ErrorIs(t, err, ErrUnboundVariable)
+
+		var target UnboundVariableError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, 2, target.Index)
+		require.Equal(t, 1, target.ContextSize)
+		require.Equal(t, "unbound variable #2 (context size: 1)", err.Error())
+	})
+
+	t.Run("cannot infer lambda", func(t *testing.T) {
+		_, err := Lambda{Variable{0}}.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+
+		var target CannotInferError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, Lambda{Variable{0}}, target.Expr)
+		require.Equal(t, `cannot infer type of "λ. #0": lambdas require an expected Pi type`, err.Error())
+	})
+
+	t.Run("type mismatch", func(t *testing.T) {
+		err := False{}.HasType(EmptyContext(), False{})
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target TypeMismatchError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, False{}, target.Expr)
+		require.Equal(t, False{}, target.Expected)
+		require.Equal(t, Universe{}, target.Got)
+		require.Equal(t, `type mismatch for "False": expected False, got Universe`, err.Error())
+	})
+
+	t.Run("expected Pi type for lambda", func(t *testing.T) {
+		err := Lambda{Variable{0}}.HasType(EmptyContext(), Atom{"A"})
+		require.ErrorIs(t, err, ErrNotPiType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target ExpectedPiTypeError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, Lambda{Variable{0}}, target.Expr)
+		require.Equal(t, Atom{"A"}, target.Got)
+		require.Equal(t, `expected Pi type for "λ. #0", got A`, err.Error())
+	})
+
+	t.Run("invalid application on non-Pi", func(t *testing.T) {
+		ctx := EmptyContext().AddGlobal("x", Atom{"A"}).AddGlobal("y", Atom{"A"})
+		app := App{Atom{"x"}, Atom{"y"}}
+
+		_, err := app.InferType(ctx)
+		require.ErrorIs(t, err, ErrNotPiType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target InvalidApplicationError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, app, target.App)
+		require.Equal(t, Atom{"A"}, target.FnType)
+		require.Equal(t, `cannot apply "x" of non-Pi type A in "x y"`, err.Error())
+	})
+
+	t.Run("application argument type mismatch", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("f", Pi{Atom{"A"}, Atom{"C"}}).
+			AddGlobal("b", Atom{"B"})
+		app := App{Atom{"f"}, Atom{"b"}}
+
+		_, err := app.InferType(ctx)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"b"}, mismatch.Expr)
+		require.Equal(t, Atom{"A"}, mismatch.Expected)
+		require.Equal(t, Atom{"B"}, mismatch.Got)
+		require.Equal(
+			t,
+			`checking argument "b" (type B) against domain "A" in "f b": type mismatch for "b": expected A, got B`,
+			err.Error(),
+		)
+	})
+
+	t.Run("wrapped context error preserves cause", func(t *testing.T) {
+		expr := Lambda{Variable{5}}
+		expected := Pi{Atom{"A"}, Atom{"A"}}
+
+		err := expr.HasType(EmptyContext(), expected)
+		require.ErrorIs(t, err, ErrUnboundVariable)
+
+		var checkErr TypeCheckError
+		require.ErrorAs(t, err, &checkErr)
+		require.Equal(t, expr, checkErr.Expr)
+		require.Equal(t, expected, checkErr.Expected)
+
+		var unbound UnboundVariableError
+		require.True(t, errors.As(err, &unbound))
+		require.Equal(t, 5, unbound.Index)
+		require.Equal(t, 1, unbound.ContextSize)
+		require.Equal(
+			t,
+			`checking "λ. #5" against "A -> A" (bound #0 : A): checking "#5" against "A": unbound variable #5 (context size: 1)`,
+			err.Error(),
+		)
+	})
+}
