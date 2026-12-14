@@ -2,52 +2,6 @@ package lofer
 
 import "fmt"
 
-type Context struct {
-	bindings []Expr
-	globals  map[string]Expr
-}
-
-func EmptyContext() *Context {
-	return &Context{
-		bindings: make([]Expr, 0),
-		globals:  make(map[string]Expr),
-	}
-}
-
-func (c *Context) BindVar(t Expr) int {
-	c.bindings = append(c.bindings, t)
-	return len(c.bindings) - 1
-}
-
-func (c *Context) UnbindVar() {
-	if len(c.bindings) == 0 {
-		return
-	}
-
-	c.bindings = c.bindings[:len(c.bindings)-1]
-}
-
-func (c *Context) GetVarType(index int) (Expr, bool) {
-	if index < 0 || index >= len(c.bindings) {
-		return nil, false
-	}
-
-	return c.bindings[index], true
-}
-
-func (c *Context) AddGlobal(name string, t Expr) *Context {
-	c.globals[name] = t
-	return c
-}
-
-func (c *Context) GetGlobal(name string) (Expr, error) {
-	if v, ok := c.globals[name]; ok {
-		return v, nil
-	}
-
-	return nil, UndefinedGlobalError{Name: name}
-}
-
 type Expr interface {
 	fmt.Stringer
 	HasType(ctx *Context, expected Expr) error
@@ -137,6 +91,58 @@ func (a False) Equals(other Expr) bool {
 
 func (a False) String() string {
 	return "False"
+}
+
+type Absurd struct {
+	Proof Expr
+}
+
+func (a Absurd) HasType(ctx *Context, expected Expr) error {
+	if err := expected.HasType(ctx, Universe{}); err != nil {
+		return TypeCheckError{
+			Expr:     a,
+			Expected: expected,
+			Detail:   fmt.Sprintf("verifying target %q : Universe", expected),
+			Err:      err,
+		}
+	}
+
+	if err := a.Proof.HasType(ctx, False{}); err != nil {
+		return TypeCheckError{
+			Expr:     a,
+			Expected: expected,
+			Detail:   fmt.Sprintf("checking absurd proof %q : False", a.Proof),
+			Err:      err,
+		}
+	}
+
+	return nil
+}
+
+func (a Absurd) InferType(ctx *Context) (Expr, error) {
+	return nil, CannotInferError{
+		Expr:   a,
+		Reason: "absurd requires an expected type",
+	}
+}
+
+func (a Absurd) Equals(other Expr) bool {
+	otherAbsurd, ok := other.(Absurd)
+	if !ok {
+		return false
+	}
+
+	return a.Proof.Equals(otherAbsurd.Proof)
+}
+
+func (a Absurd) String() string {
+	proof := fmt.Sprint(a.Proof)
+	switch a.Proof.(type) {
+	case App, Lambda, Pi, Absurd:
+		proof = "(" + proof + ")"
+	}
+
+	return "Absurd " + proof
 }
 
 type Variable struct {
@@ -281,13 +287,13 @@ func (l App) Equals(other Expr) bool {
 func (a App) String() string {
 	fn := fmt.Sprint(a.Fn)
 	switch a.Fn.(type) {
-	case Lambda, Pi:
+	case Lambda, Pi, Absurd:
 		fn = "(" + fn + ")"
 	}
 
 	arg := fmt.Sprint(a.Argument)
 	switch a.Argument.(type) {
-	case App, Lambda, Pi:
+	case App, Lambda, Pi, Absurd:
 		arg = "(" + arg + ")"
 	}
 

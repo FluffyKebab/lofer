@@ -8,14 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDoubleNegation(t *testing.T) {
-	proof := Lambda{Lambda{App{Variable{1}, Variable{0}}}}
-	theorem := Pi{Atom{"A"}, Pi{Pi{Atom{"A"}, False{}}, False{}}}
-
-	ctx := EmptyContext().AddGlobal("A", Universe{})
-	require.NoError(t, proof.HasType(ctx, theorem))
-}
-
 func TestValidProofs(t *testing.T) {
 	A := Atom{"A"}
 	B := Atom{"B"}
@@ -31,7 +23,9 @@ func TestValidProofs(t *testing.T) {
 			AddGlobal("a", A).
 			AddGlobal("b", B).
 			AddGlobal("f", Pi{A, B}).
-			AddGlobal("g", Pi{B, C})
+			AddGlobal("g", Pi{B, C}).
+			AddGlobal("bot", F).
+			AddGlobal("notA", not(A))
 	}
 
 	tests := []struct {
@@ -179,6 +173,46 @@ func TestValidProofs(t *testing.T) {
 			proof:   Pi{A, Pi{B, C}},
 			theorem: Universe{},
 		},
+		{
+			name:    "ex falso quodlibet: False -> A",
+			proof:   Lambda{Absurd{Variable{0}}},
+			theorem: Pi{F, A},
+		},
+		{
+			name:    "ex falso to Pi type: False -> (A -> B)",
+			proof:   Lambda{Absurd{Variable{0}}},
+			theorem: Pi{F, Pi{A, B}},
+		},
+		{
+			name:    "ex falso to False: False -> False",
+			proof:   Lambda{Absurd{Variable{0}}},
+			theorem: Pi{F, F},
+		},
+		{
+			name:    "principle of explosion: A -> ¬A -> B",
+			proof:   Lambda{Lambda{Absurd{App{Variable{1}, Variable{0}}}}},
+			theorem: Pi{A, Pi{not(A), B}},
+		},
+		{
+			name:    "principle of explosion (swapped): ¬A -> A -> B",
+			proof:   Lambda{Lambda{Absurd{App{Variable{0}, Variable{1}}}}},
+			theorem: Pi{not(A), Pi{A, B}},
+		},
+		{
+			name:    "nested absurd: False -> A",
+			proof:   Lambda{Absurd{Absurd{Variable{0}}}},
+			theorem: Pi{F, A},
+		},
+		{
+			name:    "absurd from global False",
+			proof:   Absurd{Atom{"bot"}},
+			theorem: A,
+		},
+		{
+			name:    "absurd from global contradiction",
+			proof:   Absurd{App{Atom{"notA"}, Atom{"a"}}},
+			theorem: B,
+		},
 	}
 
 	for _, tt := range tests {
@@ -201,7 +235,8 @@ func TestInvalidProofs(t *testing.T) {
 			AddGlobal("B", Universe{}).
 			AddGlobal("C", Universe{}).
 			AddGlobal("a", A).
-			AddGlobal("f", Pi{A, B})
+			AddGlobal("f", Pi{A, B}).
+			AddGlobal("bot", F)
 	}
 
 	tests := []struct {
@@ -253,7 +288,7 @@ func TestInvalidProofs(t *testing.T) {
 			wantErr: ErrNotPiType,
 		},
 		{
-			name:    "cannot prove False -> A without eliminator",
+			name:    "returning False directly does not prove False -> A",
 			proof:   Lambda{Variable{0}},
 			theorem: Pi{F, A},
 			wantErr: ErrInvalidType,
@@ -304,6 +339,42 @@ func TestInvalidProofs(t *testing.T) {
 			name:    "unannotated lambda as application argument cannot be inferred",
 			proof:   Lambda{Lambda{App{Variable{0}, Lambda{App{Variable{2}, Variable{1}}}}}},
 			theorem: Pi{not(not(not(A))), not(A)},
+			wantErr: ErrCannotInfer,
+		},
+		{
+			name:    "absurd with non-False proof",
+			proof:   Lambda{Absurd{Variable{0}}},
+			theorem: Pi{A, B},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "absurd checked against non-Universe target",
+			proof:   Lambda{Absurd{Variable{0}}},
+			theorem: Pi{F, Atom{"a"}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "absurd checked against undefined target type",
+			proof:   Absurd{Atom{"bot"}},
+			theorem: Atom{"MissingType"},
+			wantErr: ErrUndefinedGlobal,
+		},
+		{
+			name:    "absurd with unbound variable in proof",
+			proof:   Lambda{Absurd{Variable{1}}},
+			theorem: Pi{F, A},
+			wantErr: ErrUnboundVariable,
+		},
+		{
+			name:    "absurd with lambda proof fails checking against False",
+			proof:   Absurd{Lambda{Variable{0}}},
+			theorem: A,
+			wantErr: ErrNotPiType,
+		},
+		{
+			name:    "absurd as application argument cannot be inferred",
+			proof:   App{Atom{"f"}, Absurd{Atom{"bot"}}},
+			theorem: B,
 			wantErr: ErrCannotInfer,
 		},
 	}
@@ -361,57 +432,12 @@ func TestInferType(t *testing.T) {
 	}
 }
 
-func TestContext(t *testing.T) {
-	t.Run("bind, lookup, and unbind order", func(t *testing.T) {
-		ctx := EmptyContext()
-
-		_, ok := ctx.GetVarType(0)
-		require.False(t, ok)
-		_, ok = ctx.GetVarType(-1)
-		require.False(t, ok)
-
-		// Unbind on empty context should not panic.
-		ctx.UnbindVar()
-
-		idx0 := ctx.BindVar(Atom{"A"})
-		idx1 := ctx.BindVar(Atom{"B"})
-		require.Equal(t, 0, idx0)
-		require.Equal(t, 1, idx1)
-
-		v0, ok := ctx.GetVarType(0)
-		require.True(t, ok)
-		require.Equal(t, Atom{"A"}, v0)
-
-		v1, ok := ctx.GetVarType(1)
-		require.True(t, ok)
-		require.Equal(t, Atom{"B"}, v1)
-
-		ctx.UnbindVar()
-		_, ok = ctx.GetVarType(1)
-		require.False(t, ok)
-		v0, ok = ctx.GetVarType(0)
-		require.True(t, ok)
-		require.Equal(t, Atom{"A"}, v0)
-	})
-
-	t.Run("lambda cleans up bindings on success and error", func(t *testing.T) {
-		ctx := EmptyContext().AddGlobal("A", Universe{}).AddGlobal("B", Universe{})
-
-		require.NoError(t, Lambda{Variable{0}}.HasType(ctx, Pi{Atom{"A"}, Atom{"A"}}))
-		_, ok := ctx.GetVarType(0)
-		require.False(t, ok, "binding should be removed after successful check")
-
-		err := Lambda{Lambda{Variable{0}}}.HasType(ctx, Pi{Atom{"A"}, Pi{Atom{"B"}, Atom{"B"}}})
-		require.Error(t, err)
-		_, ok = ctx.GetVarType(0)
-		require.False(t, ok, "bindings should be removed after failed check")
-	})
-}
-
 func TestExprEquals(t *testing.T) {
 	samples := []Expr{
 		Universe{},
 		False{},
+		Absurd{Variable{0}},
+		Absurd{Variable{1}},
 		Atom{"A"},
 		Atom{"B"},
 		Variable{0},
@@ -444,6 +470,10 @@ func TestExprString(t *testing.T) {
 		{"universe", Universe{}, "Universe"},
 		{"atom", Atom{"A"}, "A"},
 		{"false", False{}, "False"},
+		{"absurd", Absurd{Variable{0}}, "Absurd #0"},
+		{"absurd with app", Absurd{App{Variable{1}, Variable{0}}}, "Absurd (#1 #0)"},
+		{"nested absurd", Absurd{Absurd{Variable{0}}}, "Absurd (Absurd #0)"},
+		{"app with absurd arg", App{Atom{"f"}, Absurd{Variable{0}}}, "f (Absurd #0)"},
 		{"variable", Variable{0}, "#0"},
 		{"lambda", Lambda{Variable{0}}, "λ. #0"},
 		{"double negation proof", Lambda{Lambda{App{Variable{1}, Variable{0}}}}, "λ. λ. #1 #0"},
@@ -498,6 +528,59 @@ func TestErrors(t *testing.T) {
 		require.ErrorAs(t, err, &target)
 		require.Equal(t, Lambda{Variable{0}}, target.Expr)
 		require.Equal(t, `cannot infer type of "λ. #0": lambdas require an expected Pi type`, err.Error())
+	})
+
+	t.Run("cannot infer absurd", func(t *testing.T) {
+		expr := Absurd{Variable{0}}
+		_, err := expr.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+
+		var target CannotInferError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, `cannot infer type of "Absurd #0": absurd requires an expected type`, err.Error())
+	})
+
+	t.Run("absurd with non-Universe target", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("a", Atom{"A"}).
+			AddGlobal("bot", False{})
+
+		err := Absurd{Atom{"bot"}}.HasType(ctx, Atom{"a"})
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"a"}, mismatch.Expr)
+		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Atom{"A"}, mismatch.Got)
+		require.Equal(
+			t,
+			`checking "Absurd bot" against "a" (verifying target "a" : Universe): type mismatch for "a": expected Universe, got A`,
+			err.Error(),
+		)
+	})
+
+	t.Run("absurd with non-False proof", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("a", Atom{"A"})
+
+		err := Absurd{Atom{"a"}}.HasType(ctx, Atom{"B"})
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"a"}, mismatch.Expr)
+		require.Equal(t, False{}, mismatch.Expected)
+		require.Equal(t, Atom{"A"}, mismatch.Got)
+		require.Equal(
+			t,
+			`checking "Absurd a" against "B" (checking absurd proof "a" : False): type mismatch for "a": expected False, got A`,
+			err.Error(),
+		)
 	})
 
 	t.Run("type mismatch", func(t *testing.T) {
