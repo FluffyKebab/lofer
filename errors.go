@@ -12,6 +12,7 @@ var (
 	ErrCannotInfer     = errors.New("cannot infer type")
 	ErrNotPiType       = errors.New("expected Pi type")
 	ErrNotSigmaType    = errors.New("expected Sigma type")
+	ErrNotSumType      = errors.New("expected Sum type")
 )
 
 // UndefinedGlobalError is returned when an Atom refers to a global name not present in the Context.
@@ -58,33 +59,29 @@ func (e CannotInferError) Unwrap() error {
 	return ErrCannotInfer
 }
 
-// TypeMismatchError is returned when an expression's inferred type does not match the expected type.
+// TypeMismatchError is returned when an expression's type does not match the expected type or kind.
 type TypeMismatchError struct {
 	Expr     Expr
 	Expected Expr
 	Got      Expr
+	Sentinel error
 }
 
 func (e TypeMismatchError) Error() string {
-	return fmt.Sprintf("type mismatch for %q: expected %v, got %v", e.Expr, e.Expected, e.Got)
+	if e.Expected != nil {
+		return fmt.Sprintf("type mismatch for %q: expected %v, got %v", e.Expr, e.Expected, e.Got)
+	}
+	if e.Sentinel != nil {
+		return fmt.Sprintf("type mismatch for %q: %v, got %v", e.Expr, e.Sentinel, e.Got)
+	}
+	return fmt.Sprintf("type mismatch for %q: got %v", e.Expr, e.Got)
 }
 
-func (e TypeMismatchError) Unwrap() error {
-	return ErrInvalidType
-}
-
-// ExpectedPiTypeError is returned when a Lambda is checked against a non-Pi type.
-type ExpectedPiTypeError struct {
-	Expr Expr
-	Got  Expr
-}
-
-func (e ExpectedPiTypeError) Error() string {
-	return fmt.Sprintf("expected Pi type for %q, got %v", e.Expr, e.Got)
-}
-
-func (e ExpectedPiTypeError) Unwrap() []error {
-	return []error{ErrNotPiType, ErrInvalidType}
+func (e TypeMismatchError) Unwrap() []error {
+	if e.Sentinel != nil {
+		return []error{e.Sentinel, ErrInvalidType}
+	}
+	return []error{ErrInvalidType}
 }
 
 // InvalidApplicationError is returned when applying an expression whose type is not a Pi type.
@@ -101,20 +98,6 @@ func (e InvalidApplicationError) Unwrap() []error {
 	return []error{ErrNotPiType, ErrInvalidType}
 }
 
-// ExpectedSigmaTypeError is returned when a Pair is checked against a non-Sigma type.
-type ExpectedSigmaTypeError struct {
-	Expr Expr
-	Got  Expr
-}
-
-func (e ExpectedSigmaTypeError) Error() string {
-	return fmt.Sprintf("expected Sigma type for %q, got %v", e.Expr, e.Got)
-}
-
-func (e ExpectedSigmaTypeError) Unwrap() []error {
-	return []error{ErrNotSigmaType, ErrInvalidType}
-}
-
 // InvalidProjectionError is returned when projecting (fst/snd) from an expression whose type is not a Sigma type.
 type InvalidProjectionError struct {
 	Expr    Expr
@@ -128,6 +111,20 @@ func (e InvalidProjectionError) Error() string {
 
 func (e InvalidProjectionError) Unwrap() []error {
 	return []error{ErrNotSigmaType, ErrInvalidType}
+}
+
+// InvalidCaseError is returned when a Case scrutinee does not have a Sum type.
+type InvalidCaseError struct {
+	Case          Case
+	ScrutineeType Expr
+}
+
+func (e InvalidCaseError) Error() string {
+	return fmt.Sprintf("cannot case split on %q of non-Sum type %v in %q", e.Case.Scrutinee, e.ScrutineeType, e.Case)
+}
+
+func (e InvalidCaseError) Unwrap() []error {
+	return []error{ErrNotSumType, ErrInvalidType}
 }
 
 // TypeCheckError wraps an underlying error with the expression and checking step for debugging.

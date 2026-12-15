@@ -42,13 +42,13 @@ func (s Sigma) Equals(other Expr) bool {
 func (s Sigma) String() string {
 	first := fmt.Sprint(s.First)
 	switch s.First.(type) {
-	case Pi, Lambda, Sigma:
+	case Pi, Lambda, Sigma, Sum:
 		first = "(" + first + ")"
 	}
 
 	second := fmt.Sprint(s.Second)
 	switch s.Second.(type) {
-	case Pi, Lambda:
+	case Pi, Lambda, Sum:
 		second = "(" + second + ")"
 	}
 
@@ -70,9 +70,10 @@ func (p Pair) InferType(ctx *Context) (Expr, error) {
 func (p Pair) HasType(ctx *Context, expected Expr) error {
 	sigma, ok := expected.(Sigma)
 	if !ok {
-		return ExpectedSigmaTypeError{
-			Expr: p,
-			Got:  expected,
+		return TypeMismatchError{
+			Expr:     p,
+			Got:      expected,
+			Sentinel: ErrNotSigmaType,
 		}
 	}
 

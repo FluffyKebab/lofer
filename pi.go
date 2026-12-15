@@ -55,9 +55,10 @@ func (l Lambda) InferType(ctx *Context) (Expr, error) {
 func (l Lambda) HasType(ctx *Context, t Expr) error {
 	pi, ok := t.(Pi)
 	if !ok {
-		return ExpectedPiTypeError{
-			Expr: l,
-			Got:  t,
+		return TypeMismatchError{
+			Expr:     l,
+			Got:      t,
+			Sentinel: ErrNotPiType,
 		}
 	}
 
@@ -150,13 +151,13 @@ func (l App) Equals(other Expr) bool {
 func (a App) String() string {
 	fn := fmt.Sprint(a.Fn)
 	switch a.Fn.(type) {
-	case Lambda, Pi, Sigma, Absurd:
+	case Lambda, Pi, Sigma, Sum, Absurd:
 		fn = "(" + fn + ")"
 	}
 
 	arg := fmt.Sprint(a.Argument)
 	switch a.Argument.(type) {
-	case App, Lambda, Pi, Sigma, Absurd:
+	case App, Lambda, Pi, Sigma, Sum, Absurd:
 		arg = "(" + arg + ")"
 	}
 

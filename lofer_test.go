@@ -26,7 +26,8 @@ func TestValidProofs(t *testing.T) {
 			AddGlobal("g", Pi{B, C}).
 			AddGlobal("bot", F).
 			AddGlobal("notA", not(A)).
-			AddGlobal("p", Sigma{A, B})
+			AddGlobal("p", Sigma{A, B}).
+			AddGlobal("s", Sum{A, B})
 	}
 
 	tests := []struct {
@@ -324,6 +325,86 @@ func TestValidProofs(t *testing.T) {
 			proof:   Pair{Snd{Atom{"p"}}, Fst{Atom{"p"}}},
 			theorem: Sigma{B, A},
 		},
+		{
+			name:    "sum formation: A + B : Universe",
+			proof:   Sum{A, B},
+			theorem: Universe{},
+		},
+		{
+			name:    "disjunction introduction left: A -> A + B",
+			proof:   Lambda{Inl{Variable{0}}},
+			theorem: Pi{A, Sum{A, B}},
+		},
+		{
+			name:    "disjunction introduction right: B -> A + B",
+			proof:   Lambda{Inr{Variable{0}}},
+			theorem: Pi{B, Sum{A, B}},
+		},
+		{
+			name:    "disjunction elimination: (A -> C) -> (B -> C) -> (A + B) -> C",
+			proof:   Lambda{Lambda{Lambda{Case{Variable{2}, Variable{0}, Variable{1}}}}},
+			theorem: Pi{Pi{A, C}, Pi{Pi{B, C}, Pi{Sum{A, B}, C}}},
+		},
+		{
+			name:    "disjunction commutativity: A + B -> B + A",
+			proof:   Lambda{Case{Variable{0}, Lambda{Inr{Variable{1}}}, Lambda{Inl{Variable{1}}}}},
+			theorem: Pi{Sum{A, B}, Sum{B, A}},
+		},
+		{
+			name:    "disjunction associativity left-to-right: (A + B) + C -> A + (B + C)",
+			proof:   Lambda{Case{Variable{0}, Lambda{Case{Variable{1}, Lambda{Inl{Variable{2}}}, Lambda{Inr{Inl{Variable{2}}}}}}, Lambda{Inr{Inr{Variable{1}}}}}},
+			theorem: Pi{Sum{Sum{A, B}, C}, Sum{A, Sum{B, C}}},
+		},
+		{
+			name:    "disjunction associativity right-to-left: A + (B + C) -> (A + B) + C",
+			proof:   Lambda{Case{Variable{0}, Lambda{Inl{Inl{Variable{1}}}}, Lambda{Case{Variable{1}, Lambda{Inl{Inr{Variable{2}}}}, Lambda{Inr{Variable{2}}}}}}},
+			theorem: Pi{Sum{A, Sum{B, C}}, Sum{Sum{A, B}, C}},
+		},
+		{
+			name:    "disjunction idempotence: A + A -> A",
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			theorem: Pi{Sum{A, A}, A},
+		},
+		{
+			name:    "disjunction unit right: A + False -> A",
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Absurd{Variable{1}}}}},
+			theorem: Pi{Sum{A, F}, A},
+		},
+		{
+			name:    "disjunction unit left: False + A -> A",
+			proof:   Lambda{Case{Variable{0}, Lambda{Absurd{Variable{1}}}, Lambda{Variable{1}}}},
+			theorem: Pi{Sum{F, A}, A},
+		},
+		{
+			name:    "disjunctive syllogism: (A + B) -> ¬A -> B",
+			proof:   Lambda{Lambda{Case{Variable{0}, Lambda{Absurd{App{Variable{1}, Variable{2}}}}, Lambda{Variable{2}}}}},
+			theorem: Pi{Sum{A, B}, Pi{not(A), B}},
+		},
+		{
+			name:    "conjunction distributes over disjunction: A × (B + C) -> (A × B) + (A × C)",
+			proof:   Lambda{Case{Snd{Variable{0}}, Lambda{Inl{Pair{Fst{Variable{0}}, Variable{1}}}}, Lambda{Inr{Pair{Fst{Variable{0}}, Variable{1}}}}}},
+			theorem: Pi{Sigma{A, Sum{B, C}}, Sum{Sigma{A, B}, Sigma{A, C}}},
+		},
+		{
+			name:    "disjunction of conjunctions factors: (A × B) + (A × C) -> A × (B + C)",
+			proof:   Lambda{Case{Variable{0}, Lambda{Pair{Fst{Variable{1}}, Inl{Snd{Variable{1}}}}}, Lambda{Pair{Fst{Variable{1}}, Inr{Snd{Variable{1}}}}}}},
+			theorem: Pi{Sum{Sigma{A, B}, Sigma{A, C}}, Sigma{A, Sum{B, C}}},
+		},
+		{
+			name:    "de Morgan: ¬A × ¬B -> ¬(A + B)",
+			proof:   Lambda{Lambda{Case{Variable{1}, Fst{Variable{0}}, Snd{Variable{0}}}}},
+			theorem: Pi{Sigma{not(A), not(B)}, not(Sum{A, B})},
+		},
+		{
+			name:    "de Morgan: ¬A + ¬B -> ¬(A × B)",
+			proof:   Lambda{Lambda{Case{Variable{0}, Lambda{App{Variable{2}, Fst{Variable{1}}}}, Lambda{App{Variable{2}, Snd{Variable{1}}}}}}},
+			theorem: Pi{Sum{not(A), not(B)}, not(Sigma{A, B})},
+		},
+		{
+			name:    "case on global sum with global branches",
+			proof:   Case{Atom{"s"}, Atom{"f"}, Lambda{Variable{0}}},
+			theorem: B,
+		},
 	}
 
 	for _, tt := range tests {
@@ -349,7 +430,8 @@ func TestInvalidProofs(t *testing.T) {
 			AddGlobal("b", B).
 			AddGlobal("f", Pi{A, B}).
 			AddGlobal("bot", F).
-			AddGlobal("p", Sigma{A, B})
+			AddGlobal("p", Sigma{A, B}).
+			AddGlobal("s", Sum{A, B})
 	}
 
 	tests := []struct {
@@ -574,6 +656,72 @@ func TestInvalidProofs(t *testing.T) {
 			theorem: B,
 			wantErr: ErrInvalidType,
 		},
+		{
+			name:    "inl with wrong type for A + B",
+			proof:   Lambda{Inl{Variable{0}}},
+			theorem: Pi{B, Sum{A, B}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "inr with wrong type for A + B",
+			proof:   Lambda{Inr{Variable{0}}},
+			theorem: Pi{A, Sum{A, B}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "inl checked against non-Sum type",
+			proof:   Inl{Atom{"a"}},
+			theorem: A,
+			wantErr: ErrNotSumType,
+		},
+		{
+			name:    "inr checked against non-Sum type",
+			proof:   Inr{Atom{"b"}},
+			theorem: B,
+			wantErr: ErrNotSumType,
+		},
+		{
+			name:    "case on non-Sum scrutinee",
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			theorem: Pi{A, A},
+			wantErr: ErrNotSumType,
+		},
+		{
+			name:    "case with mismatched left branch return type",
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			theorem: Pi{Sum{A, B}, B},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "case with mismatched right branch return type",
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			theorem: Pi{Sum{A, B}, A},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "case with non-Pi branch",
+			proof:   Case{Atom{"s"}, Atom{"a"}, Lambda{Variable{0}}},
+			theorem: B,
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "case on unannotated inl scrutinee cannot be inferred",
+			proof:   Case{Inl{Atom{"a"}}, Atom{"f"}, Lambda{Variable{0}}},
+			theorem: B,
+			wantErr: ErrCannotInfer,
+		},
+		{
+			name:    "sum with non-Universe left type",
+			proof:   Sum{Atom{"a"}, B},
+			theorem: Universe{},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "sum with non-Universe right type",
+			proof:   Sum{A, Atom{"b"}},
+			theorem: Universe{},
+			wantErr: ErrInvalidType,
+		},
 	}
 
 	for _, tt := range tests {
@@ -614,6 +762,7 @@ func TestInferType(t *testing.T) {
 		{"false", False{}, Universe{}},
 		{"pi", Pi{A, B}, Universe{}},
 		{"sigma", Sigma{A, B}, Universe{}},
+		{"sum", Sum{A, B}, Universe{}},
 		{"type global", A, Universe{}},
 		{"value global", Atom{"a"}, A},
 		{"bound variable 0", Variable{0}, A},
@@ -664,6 +813,14 @@ func TestExprEquals(t *testing.T) {
 		Fst{Variable{1}},
 		Snd{Variable{0}},
 		Snd{Variable{1}},
+		Sum{Atom{"A"}, Atom{"B"}},
+		Sum{Atom{"B"}, Atom{"A"}},
+		Inl{Variable{0}},
+		Inl{Variable{1}},
+		Inr{Variable{0}},
+		Inr{Variable{1}},
+		Case{Variable{0}, Variable{1}, Variable{2}},
+		Case{Variable{0}, Variable{2}, Variable{1}},
 	}
 
 	for i, a := range samples {
@@ -716,6 +873,18 @@ func TestExprString(t *testing.T) {
 		{"snd", Snd{Variable{0}}, "snd(#0)"},
 		{"nested projections", Fst{Snd{Variable{0}}}, "fst(snd(#0))"},
 		{"modus ponens proof", Lambda{App{Fst{Variable{0}}, Snd{Variable{0}}}}, "λ. fst(#0) snd(#0)"},
+		{"sum", Sum{Atom{"A"}, Atom{"B"}}, "A + B"},
+		{"right-associative sum", Sum{Atom{"A"}, Sum{Atom{"B"}, Atom{"C"}}}, "A + B + C"},
+		{"left-nested sum", Sum{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A + B) + C"},
+		{"sum with pi", Sum{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) + (C -> D)"},
+		{"sum with sigma", Sum{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A × B + C"},
+		{"sigma with sum", Sigma{Sum{Atom{"A"}, Atom{"B"}}, Sum{Atom{"C"}, Atom{"D"}}}, "(A + B) × (C + D)"},
+		{"pi with sum domain", Pi{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A + B -> C"},
+		{"app with sum arg", App{Atom{"F"}, Sum{Atom{"A"}, Atom{"B"}}}, "F (A + B)"},
+		{"absurd with sum", Absurd{Sum{Atom{"A"}, Atom{"B"}}}, "Absurd (A + B)"},
+		{"inl", Inl{Variable{0}}, "inl(#0)"},
+		{"inr", Inr{Variable{0}}, "inr(#0)"},
+		{"case", Case{Variable{0}, Lambda{Inr{Variable{1}}}, Lambda{Inl{Variable{1}}}}, "case(#0, λ. inr(#1), λ. inl(#1))"},
 	}
 
 	for _, tt := range tests {
@@ -830,11 +999,12 @@ func TestErrors(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotPiType)
 		require.ErrorIs(t, err, ErrInvalidType)
 
-		var target ExpectedPiTypeError
+		var target TypeMismatchError
 		require.ErrorAs(t, err, &target)
 		require.Equal(t, Lambda{Variable{0}}, target.Expr)
+		require.Equal(t, ErrNotPiType, target.Sentinel)
 		require.Equal(t, Atom{"A"}, target.Got)
-		require.Equal(t, `expected Pi type for "λ. #0", got A`, err.Error())
+		require.Equal(t, `type mismatch for "λ. #0": expected Pi type, got A`, err.Error())
 	})
 
 	t.Run("invalid application on non-Pi", func(t *testing.T) {
@@ -955,11 +1125,12 @@ func TestErrors(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotSigmaType)
 		require.ErrorIs(t, err, ErrInvalidType)
 
-		var target ExpectedSigmaTypeError
+		var target TypeMismatchError
 		require.ErrorAs(t, err, &target)
 		require.Equal(t, expr, target.Expr)
+		require.Equal(t, ErrNotSigmaType, target.Sentinel)
 		require.Equal(t, Atom{"A"}, target.Got)
-		require.Equal(t, `expected Sigma type for "(a, b)", got A`, err.Error())
+		require.Equal(t, `type mismatch for "(a, b)": expected Sigma type, got A`, err.Error())
 	})
 
 	t.Run("pair with wrong first element type", func(t *testing.T) {
@@ -1052,6 +1223,83 @@ func TestErrors(t *testing.T) {
 		require.Equal(
 			t,
 			`inferring pair "#0" in "snd(#0)": unbound variable #0 (context size: 0)`,
+			err.Error(),
+		)
+	})
+
+	t.Run("cannot infer inl and inr", func(t *testing.T) {
+		inl := Inl{Variable{0}}
+		_, err := inl.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+		require.Equal(t, `cannot infer type of "inl(#0)": Inl requires an expected Sum type`, err.Error())
+
+		inr := Inr{Variable{0}}
+		_, err = inr.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+		require.Equal(t, `cannot infer type of "inr(#0)": Inr requires an expected Sum type`, err.Error())
+	})
+
+	t.Run("expected Sum type for inl and inr", func(t *testing.T) {
+		inl := Inl{Atom{"a"}}
+		err := inl.HasType(EmptyContext(), Atom{"A"})
+		require.ErrorIs(t, err, ErrNotSumType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target TypeMismatchError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, inl, target.Expr)
+		require.Equal(t, ErrNotSumType, target.Sentinel)
+		require.Equal(t, Atom{"A"}, target.Got)
+		require.Equal(t, `type mismatch for "inl(a)": expected Sum type, got A`, err.Error())
+
+		inr := Inr{Atom{"b"}}
+		err = inr.HasType(EmptyContext(), Atom{"B"})
+		require.ErrorIs(t, err, ErrNotSumType)
+		require.ErrorIs(t, err, ErrInvalidType)
+		require.Equal(t, `type mismatch for "inr(b)": expected Sum type, got B`, err.Error())
+	})
+
+	t.Run("cannot infer case", func(t *testing.T) {
+		expr := Case{Variable{0}, Variable{1}, Variable{2}}
+		_, err := expr.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+
+		var target CannotInferError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, `cannot infer type of "case(#0, #1, #2)": case requires an expected type`, err.Error())
+	})
+
+	t.Run("case on non-Sum scrutinee", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("a", Atom{"A"}).
+			AddGlobal("f", Pi{Atom{"A"}, Atom{"C"}}).
+			AddGlobal("g", Pi{Atom{"B"}, Atom{"C"}})
+		expr := Case{Atom{"a"}, Atom{"f"}, Atom{"g"}}
+
+		err := expr.HasType(ctx, Atom{"C"})
+		require.ErrorIs(t, err, ErrNotSumType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target InvalidCaseError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Case)
+		require.Equal(t, Atom{"A"}, target.ScrutineeType)
+		require.Equal(t, `cannot case split on "a" of non-Sum type A in "case(a, f, g)"`, err.Error())
+	})
+
+	t.Run("case with mismatched branch type", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("s", Sum{Atom{"A"}, Atom{"B"}}).
+			AddGlobal("f", Pi{Atom{"A"}, Atom{"C"}}).
+			AddGlobal("g", Pi{Atom{"B"}, Atom{"A"}})
+		expr := Case{Atom{"s"}, Atom{"f"}, Atom{"g"}}
+
+		err := expr.HasType(ctx, Atom{"C"})
+		require.ErrorIs(t, err, ErrInvalidType)
+		require.Equal(
+			t,
+			`checking "case(s, f, g)" against "C" (right branch): type mismatch for "g": expected B -> C, got B -> A`,
 			err.Error(),
 		)
 	})
