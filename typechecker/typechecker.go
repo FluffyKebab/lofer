@@ -1,13 +1,13 @@
-package lofer
+package typechecker
 
 import "fmt"
 
 type Expr interface {
 	fmt.Stringer
-	mapSubExprs(func(Expr) Expr) Expr
 	HasType(ctx *Context, expected Expr) error
 	InferType(ctx *Context) (Expr, error)
 	Equals(other Expr) bool
+	MapSubExprs(func(Expr) Expr) Expr
 }
 
 func hasType(ctx *Context, expr, expected Expr) error {
@@ -50,7 +50,7 @@ func (a Universe) String() string {
 	return "Universe"
 }
 
-func (a Universe) mapSubExprs(fn func(Expr) Expr) Expr {
+func (a Universe) MapSubExprs(fn func(Expr) Expr) Expr {
 	return a
 }
 
@@ -79,7 +79,7 @@ func (a Atom) String() string {
 	return a.Name
 }
 
-func (a Atom) mapSubExprs(fn func(Expr) Expr) Expr {
+func (a Atom) MapSubExprs(fn func(Expr) Expr) Expr {
 	return a
 }
 
@@ -102,7 +102,7 @@ func (a False) String() string {
 	return "False"
 }
 
-func (a False) mapSubExprs(fn func(Expr) Expr) Expr {
+func (a False) MapSubExprs(fn func(Expr) Expr) Expr {
 	return a
 }
 
@@ -158,7 +158,7 @@ func (a Absurd) String() string {
 	return "Absurd " + proof
 }
 
-func (a Absurd) mapSubExprs(fn func(Expr) Expr) Expr {
+func (a Absurd) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Absurd{Proof: fn(a.Proof)}
 }
 
@@ -195,6 +195,6 @@ func (v Variable) String() string {
 	return fmt.Sprintf("#%d", v.Index)
 }
 
-func (v Variable) mapSubExprs(fn func(Expr) Expr) Expr {
+func (v Variable) MapSubExprs(fn func(Expr) Expr) Expr {
 	return v
 }

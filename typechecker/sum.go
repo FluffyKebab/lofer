@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 import "fmt"
 
@@ -55,7 +55,7 @@ func (s Sum) String() string {
 	return left + " + " + right
 }
 
-func (s Sum) mapSubExprs(fn func(Expr) Expr) Expr {
+func (s Sum) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Sum{Left: fn(s.Left), Right: fn(s.Right)}
 }
 
@@ -105,7 +105,7 @@ func (i Inr) String() string {
 	return fmt.Sprintf("inr(%v)", i.Value)
 }
 
-func (i Inr) mapSubExprs(fn func(Expr) Expr) Expr {
+func (i Inr) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Inr{Value: fn(i.Value)}
 }
 
@@ -155,7 +155,7 @@ func (i Inl) String() string {
 	return fmt.Sprintf("inl(%v)", i.Value)
 }
 
-func (i Inl) mapSubExprs(fn func(Expr) Expr) Expr {
+func (i Inl) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Inl{Value: fn(i.Value)}
 }
 
@@ -229,6 +229,6 @@ func (c Case) String() string {
 	return fmt.Sprintf("case(%v, %v, %v)", c.Scrutinee, c.LeftBranch, c.RightBranch)
 }
 
-func (c Case) mapSubExprs(fn func(Expr) Expr) Expr {
+func (c Case) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Case{Scrutinee: fn(c.Scrutinee), LeftBranch: fn(c.LeftBranch), RightBranch: fn(c.RightBranch)}
 }

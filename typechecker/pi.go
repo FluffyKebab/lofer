@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 import "fmt"
 
@@ -44,7 +44,7 @@ func (p Pi) String() string {
 	return fmt.Sprintf("%s -> %v", domain, p.Codomain)
 }
 
-func (p Pi) mapSubExprs(fn func(Expr) Expr) Expr {
+func (p Pi) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Pi{Domain: fn(p.Domain), Codomain: fn(p.Codomain)}
 }
 
@@ -96,7 +96,7 @@ func (l Lambda) String() string {
 	return fmt.Sprintf("λ. %v", l.Body)
 }
 
-func (l Lambda) mapSubExprs(fn func(Expr) Expr) Expr {
+func (l Lambda) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Lambda{Body: fn(l.Body)}
 }
 
@@ -163,7 +163,7 @@ func (a App) String() string {
 	return fn + " " + arg
 }
 
-func (a App) mapSubExprs(fn func(Expr) Expr) Expr {
+func (a App) MapSubExprs(fn func(Expr) Expr) Expr {
 	return App{Fn: fn(a.Fn), Argument: fn(a.Argument)}
 }
 

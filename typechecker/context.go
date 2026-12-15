@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 type Context struct {
 	bindings []Expr

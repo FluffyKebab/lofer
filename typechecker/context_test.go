@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 import (
 	"testing"

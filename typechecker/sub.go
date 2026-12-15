@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 func shift(amount, cutoff int, e Expr) Expr {
 	switch v := e.(type) {
@@ -21,7 +21,7 @@ func shift(amount, cutoff int, e Expr) Expr {
 		}
 	}
 
-	return e.mapSubExprs(func(sub Expr) Expr {
+	return e.MapSubExprs(func(sub Expr) Expr {
 		return shift(amount, cutoff, sub)
 	})
 }
@@ -50,7 +50,7 @@ func subst(target int, val Expr, e Expr) Expr {
 		}
 	}
 
-	return e.mapSubExprs(func(sub Expr) Expr {
+	return e.MapSubExprs(func(sub Expr) Expr {
 		return subst(target, val, sub)
 	})
 }

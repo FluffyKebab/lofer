@@ -1,4 +1,4 @@
-package lofer
+package typechecker
 
 import "fmt"
 
@@ -58,7 +58,7 @@ func (s Sigma) String() string {
 	return first + " × " + second
 }
 
-func (s Sigma) mapSubExprs(fn func(Expr) Expr) Expr {
+func (s Sigma) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Sigma{First: fn(s.First), Second: fn(s.Second)}
 }
 
@@ -120,7 +120,7 @@ func (p Pair) String() string {
 	return fmt.Sprintf("(%v, %v)", p.First, p.Second)
 }
 
-func (p Pair) mapSubExprs(fn func(Expr) Expr) Expr {
+func (p Pair) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Pair{First: fn(p.First), Second: fn(p.Second)}
 }
 
@@ -164,7 +164,7 @@ func (f Fst) String() string {
 	return fmt.Sprintf("fst(%v)", f.Pair)
 }
 
-func (f Fst) mapSubExprs(fn func(Expr) Expr) Expr {
+func (f Fst) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Fst{Pair: fn(f.Pair)}
 }
 
@@ -209,6 +209,6 @@ func (s Snd) String() string {
 	return fmt.Sprintf("snd(%v)", s.Pair)
 }
 
-func (s Snd) mapSubExprs(fn func(Expr) Expr) Expr {
+func (s Snd) MapSubExprs(fn func(Expr) Expr) Expr {
 	return Snd{Pair: fn(s.Pair)}
 }
