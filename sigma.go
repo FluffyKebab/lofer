@@ -15,6 +15,9 @@ func (s Sigma) InferType(ctx *Context) (Expr, error) {
 			Err:    err,
 		}
 	}
+	ctx.BindVar(s.First)
+	defer ctx.UnbindVar()
+
 	if err := s.Second.HasType(ctx, Universe{}); err != nil {
 		return nil, TypeCheckError{
 			Expr:   s,
@@ -90,7 +93,9 @@ func (p Pair) HasType(ctx *Context, expected Expr) error {
 		}
 	}
 
-	if err := p.Second.HasType(ctx, sigma.Second); err != nil {
+	substitutedSecond := subst(0, p.First, sigma.Second)
+
+	if err := p.Second.HasType(ctx, substitutedSecond); err != nil {
 		return TypeCheckError{
 			Expr:     p,
 			Expected: expected,
@@ -174,6 +179,7 @@ func (s Snd) InferType(ctx *Context) (Expr, error) {
 			Err:    err,
 		}
 	}
+
 	sigma, ok := pairType.(Sigma)
 	if !ok {
 		return nil, InvalidProjectionError{
@@ -183,7 +189,7 @@ func (s Snd) InferType(ctx *Context) (Expr, error) {
 		}
 	}
 
-	return sigma.Second, nil
+	return subst(0, Fst{s.Pair}, sigma.Second), nil
 }
 
 func (s Snd) HasType(ctx *Context, expected Expr) error {

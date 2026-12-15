@@ -8,57 +8,279 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFOLSocrates(t *testing.T) {
-	Entity := Atom{"Entity"}
-	Human := Atom{"Human"}
-	Mortal := Atom{"Mortal"}
-	socrates := Atom{"socrates"}
+func TestValidFOLProofs(t *testing.T) {
+	A := Atom{"A"}
+	D := Atom{"D"}
+	P := Atom{"P"}
+	Q := Atom{"Q"}
+	S := Atom{"S"}
+	R := Atom{"R"}
+	c := Atom{"c"}
+	F := False{}
 
-	// ∀x : Entity. Human(x) -> Mortal(x)
-	allHumansMortalType := Pi{
-		Domain: Entity,
-		Codomain: Pi{
-			Domain:   App{Human, Variable{0}},
-			Codomain: App{Mortal, Variable{1}},
+	v0 := Variable{0}
+	v1 := Variable{1}
+	v2 := Variable{2}
+	v3 := Variable{3}
+
+	not := func(x Expr) Expr { return Pi{x, F} }
+	imp := func(a, b Expr) Expr { return Pi{a, shift(1, 0, b)} }
+	and := func(a, b Expr) Expr { return Sigma{a, shift(1, 0, b)} }
+	forall := func(dom, body Expr) Expr { return Pi{dom, body} }
+	exists := func(dom, body Expr) Expr { return Sigma{dom, body} }
+
+	// ∀x : D. P(x) -> Q(x)
+	allPQ := forall(D, imp(App{P, v0}, App{Q, v0}))
+
+	baseCtx := func() *Context {
+		return EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("D", Universe{}).
+			AddGlobal("P", Pi{D, Universe{}}).
+			AddGlobal("Q", Pi{D, Universe{}}).
+			AddGlobal("S", Pi{D, Universe{}}).
+			AddGlobal("R", Pi{D, Pi{D, Universe{}}}).
+			AddGlobal("c", D).
+			AddGlobal("pc", App{P, c}).
+			AddGlobal("allPQ", allPQ)
+	}
+
+	tests := []struct {
+		name    string
+		proof   Expr
+		theorem Expr
+	}{
+		{
+			name:    "dependent Pi formation: ∀x:D. P(x) -> Q(x) : Universe",
+			proof:   allPQ,
+			theorem: Universe{},
+		},
+		{
+			name:    "dependent Sigma formation: ∃x:D. P(x) : Universe",
+			proof:   exists(D, App{P, v0}),
+			theorem: Universe{},
+		},
+		{
+			name:    "nested dependent formation: ∀x:D. ∃y:D. R(x, y) : Universe",
+			proof:   forall(D, exists(D, App{App{R, v1}, v0})),
+			theorem: Universe{},
+		},
+		{
+			name:    "Socrates syllogism (from globals): allPQ c pc : Q(c)",
+			proof:   App{App{Atom{"allPQ"}, c}, Atom{"pc"}},
+			theorem: App{Q, c},
+		},
+		{
+			name:    "Socrates syllogism (closed): (∀x:D. P(x) -> Q(x)) -> P(c) -> Q(c)",
+			proof:   Lambda{Lambda{App{App{v1, c}, v0}}},
+			theorem: imp(allPQ, imp(App{P, c}, App{Q, c})),
+		},
+		{
+			name:    "universal elimination: (∀x:D. P(x)) -> P(c)",
+			proof:   Lambda{App{v0, c}},
+			theorem: imp(forall(D, App{P, v0}), App{P, c}),
+		},
+		{
+			name:    "existential introduction (witness): P(c) -> ∃x:D. P(x)",
+			proof:   Lambda{Pair{c, v0}},
+			theorem: imp(App{P, c}, exists(D, App{P, v0})),
+		},
+		{
+			name:    "dependent pair from global witness: (c, pc) : ∃x:D. P(x)",
+			proof:   Pair{c, Atom{"pc"}},
+			theorem: exists(D, App{P, v0}),
+		},
+		{
+			name:    "existential elimination: (∃x:D. P(x)) -> (∀x:D. P(x) -> A) -> A",
+			proof:   Lambda{Lambda{App{App{v0, Fst{v1}}, Snd{v1}}}},
+			theorem: imp(exists(D, App{P, v0}), imp(forall(D, imp(App{P, v0}, A)), A)),
+		},
+		{
+			name:    "dependent currying: ((∃x:D. P(x)) -> A) -> (∀x:D. P(x) -> A)",
+			proof:   Lambda{Lambda{Lambda{App{v2, Pair{v1, v0}}}}},
+			theorem: imp(imp(exists(D, App{P, v0}), A), forall(D, imp(App{P, v0}, A))),
+		},
+		{
+			name:    "universal syllogism: (∀x:D. P(x) -> Q(x)) -> (∀x:D. Q(x) -> S(x)) -> (∀x:D. P(x) -> S(x))",
+			proof:   Lambda{Lambda{Lambda{Lambda{App{App{v2, v1}, App{App{v3, v1}, v0}}}}}},
+			theorem: imp(allPQ, imp(forall(D, imp(App{Q, v0}, App{S, v0})), forall(D, imp(App{P, v0}, App{S, v0})))),
+		},
+		{
+			name:    "universal applied to existential: (∀x:D. P(x) -> Q(x)) -> (∃x:D. P(x)) -> (∃x:D. Q(x))",
+			proof:   Lambda{Lambda{Pair{Fst{v0}, App{App{v1, Fst{v0}}, Snd{v0}}}}},
+			theorem: imp(allPQ, imp(exists(D, App{P, v0}), exists(D, App{Q, v0}))),
+		},
+		{
+			name:    "universal distributes over conjunction (→): (∀x:D. P(x) × Q(x)) -> (∀x:D. P(x)) × (∀x:D. Q(x))",
+			proof:   Lambda{Pair{Lambda{Fst{App{v1, v0}}}, Lambda{Snd{App{v1, v0}}}}},
+			theorem: imp(forall(D, and(App{P, v0}, App{Q, v0})), and(forall(D, App{P, v0}), forall(D, App{Q, v0}))),
+		},
+		{
+			name:    "universal distributes over conjunction (←): (∀x:D. P(x)) × (∀x:D. Q(x)) -> (∀x:D. P(x) × Q(x))",
+			proof:   Lambda{Lambda{Pair{App{Fst{v1}, v0}, App{Snd{v1}, v0}}}},
+			theorem: imp(and(forall(D, App{P, v0}), forall(D, App{Q, v0})), forall(D, and(App{P, v0}, App{Q, v0}))),
+		},
+		{
+			name:    "existential distributes over disjunction (→): (∃x:D. P(x) + Q(x)) -> (∃x:D. P(x)) + (∃x:D. Q(x))",
+			proof:   Lambda{Case{Snd{v0}, Lambda{Inl{Pair{Fst{v1}, v0}}}, Lambda{Inr{Pair{Fst{v1}, v0}}}}},
+			theorem: imp(exists(D, Sum{App{P, v0}, App{Q, v0}}), Sum{exists(D, App{P, v0}), exists(D, App{Q, v0})}),
+		},
+		{
+			name:    "existential distributes over disjunction (←): (∃x:D. P(x)) + (∃x:D. Q(x)) -> (∃x:D. P(x) + Q(x))",
+			proof:   Lambda{Case{v0, Lambda{Pair{Fst{v0}, Inl{Snd{v0}}}}, Lambda{Pair{Fst{v0}, Inr{Snd{v0}}}}}},
+			theorem: imp(Sum{exists(D, App{P, v0}), exists(D, App{Q, v0})}, exists(D, Sum{App{P, v0}, App{Q, v0}})),
+		},
+		{
+			name:    "existential of conjunction splits: (∃x:D. P(x) × Q(x)) -> (∃x:D. P(x)) × (∃x:D. Q(x))",
+			proof:   Lambda{Pair{Pair{Fst{v0}, Fst{Snd{v0}}}, Pair{Fst{v0}, Snd{Snd{v0}}}}},
+			theorem: imp(exists(D, and(App{P, v0}, App{Q, v0})), and(exists(D, App{P, v0}), exists(D, App{Q, v0}))),
+		},
+		{
+			name:    "swap nested universals: (∀x:D. ∀y:D. R(x, y)) -> (∀y:D. ∀x:D. R(x, y))",
+			proof:   Lambda{Lambda{Lambda{App{App{v2, v0}, v1}}}},
+			theorem: imp(forall(D, forall(D, App{App{R, v1}, v0})), forall(D, forall(D, App{App{R, v0}, v1}))),
+		},
+		{
+			name:    "swap nested existentials: (∃x:D. ∃y:D. R(x, y)) -> (∃y:D. ∃x:D. R(x, y))",
+			proof:   Lambda{Pair{Fst{Snd{v0}}, Pair{Fst{v0}, Snd{Snd{v0}}}}},
+			theorem: imp(exists(D, exists(D, App{App{R, v1}, v0})), exists(D, exists(D, App{App{R, v0}, v1}))),
+		},
+		{
+			name:    "quantifier shift (∃∀ -> ∀∃): (∃x:D. ∀y:D. R(x, y)) -> (∀y:D. ∃x:D. R(x, y))",
+			proof:   Lambda{Lambda{Pair{Fst{v1}, App{Snd{v1}, v0}}}},
+			theorem: imp(exists(D, forall(D, App{App{R, v1}, v0})), forall(D, exists(D, App{App{R, v0}, v1}))),
+		},
+		{
+			name:    "FOL de Morgan (¬∃ -> ∀¬): ¬(∃x:D. P(x)) -> (∀x:D. ¬P(x))",
+			proof:   Lambda{Lambda{Lambda{App{v2, Pair{v1, v0}}}}},
+			theorem: imp(not(exists(D, App{P, v0})), forall(D, not(App{P, v0}))),
+		},
+		{
+			name:    "FOL de Morgan (∀¬ -> ¬∃): (∀x:D. ¬P(x)) -> ¬(∃x:D. P(x))",
+			proof:   Lambda{Lambda{App{App{v1, Fst{v0}}, Snd{v0}}}},
+			theorem: imp(forall(D, not(App{P, v0})), not(exists(D, App{P, v0}))),
+		},
+		{
+			name:    "FOL de Morgan (∃¬ -> ¬∀): (∃x:D. ¬P(x)) -> ¬(∀x:D. P(x))",
+			proof:   Lambda{Lambda{App{Snd{v1}, App{v0, Fst{v1}}}}},
+			theorem: imp(exists(D, not(App{P, v0})), not(forall(D, App{P, v0}))),
+		},
+		{
+			name:    "Frobenius reciprocity (→): (∃x:D. A × P(x)) -> A × (∃x:D. P(x))",
+			proof:   Lambda{Pair{Fst{Snd{v0}}, Pair{Fst{v0}, Snd{Snd{v0}}}}},
+			theorem: imp(exists(D, and(A, App{P, v0})), and(A, exists(D, App{P, v0}))),
+		},
+		{
+			name:    "Frobenius reciprocity (←): A × (∃x:D. P(x)) -> (∃x:D. A × P(x))",
+			proof:   Lambda{Pair{Fst{Snd{v0}}, Pair{Fst{v0}, Snd{Snd{v0}}}}},
+			theorem: imp(and(A, exists(D, App{P, v0})), exists(D, and(A, App{P, v0}))),
 		},
 	}
 
-	ctx := EmptyContext().
-		AddGlobal("Entity", Universe{}).
-		AddGlobal("Human", Pi{Entity, Universe{}}).
-		AddGlobal("Mortal", Pi{Entity, Universe{}}).
-		AddGlobal("socrates", Entity).
-		AddGlobal("allHumansMortal", allHumansMortalType).
-		AddGlobal("socratesIsHuman", App{Human, socrates})
-
-	t.Run("universal statement is a valid type", func(t *testing.T) {
-		require.NoError(t, allHumansMortalType.HasType(ctx, Universe{}))
-	})
-
-	t.Run("socrates is mortal", func(t *testing.T) {
-		// (allHumansMortal socrates) socratesIsHuman : Mortal(socrates)
-		proof := App{App{Atom{"allHumansMortal"}, socrates}, Atom{"socratesIsHuman"}}
-		goal := App{Mortal, socrates}
-
-		require.NoError(t, proof.HasType(ctx, goal))
-	})
-
-	t.Run("closed syllogism theorem", func(t *testing.T) {
-		// (∀x : Entity. Human(x) -> Mortal(x)) -> Human(socrates) -> Mortal(socrates)
-		theorem := Pi{
-			Domain: allHumansMortalType,
-			Codomain: Pi{
-				Domain:   App{Human, socrates},
-				Codomain: App{Mortal, socrates},
-			},
-		}
-		proof := Lambda{Lambda{App{App{Variable{1}, socrates}, Variable{0}}}}
-
-		require.NoError(t, proof.HasType(ctx, theorem))
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, tt.proof.HasType(baseCtx(), tt.theorem))
+		})
+	}
 }
 
-func TestValidProofs(t *testing.T) {
+func TestInvalidFOLProofs(t *testing.T) {
+	D := Atom{"D"}
+	P := Atom{"P"}
+	Q := Atom{"Q"}
+	R := Atom{"R"}
+	c := Atom{"c"}
+	d := Atom{"d"}
+
+	v0 := Variable{0}
+	v1 := Variable{1}
+	v2 := Variable{2}
+
+	imp := func(a, b Expr) Expr { return Pi{a, shift(1, 0, b)} }
+	and := func(a, b Expr) Expr { return Sigma{a, shift(1, 0, b)} }
+	forall := func(dom, body Expr) Expr { return Pi{dom, body} }
+	exists := func(dom, body Expr) Expr { return Sigma{dom, body} }
+
+	allPQ := forall(D, imp(App{P, v0}, App{Q, v0}))
+
+	baseCtx := func() *Context {
+		return EmptyContext().
+			AddGlobal("D", Universe{}).
+			AddGlobal("P", Pi{D, Universe{}}).
+			AddGlobal("Q", Pi{D, Universe{}}).
+			AddGlobal("R", Pi{D, Pi{D, Universe{}}}).
+			AddGlobal("c", D).
+			AddGlobal("d", D).
+			AddGlobal("pc", App{P, c}).
+			AddGlobal("allPQ", allPQ)
+	}
+
+	tests := []struct {
+		name    string
+		proof   Expr
+		theorem Expr
+		wantErr error
+	}{
+		{
+			name:    "dependent pair with mismatched witness: (d, pc) is not ∃x:D. P(x)",
+			proof:   Pair{d, Atom{"pc"}},
+			theorem: exists(D, App{P, v0}),
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "universal instantiation with mismatched proof: allPQ d pc",
+			proof:   App{App{Atom{"allPQ"}, d}, Atom{"pc"}},
+			theorem: App{Q, d},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot derive ∀x:D. P(x) from ∃x:D. P(x)",
+			proof:   Lambda{Lambda{Snd{v1}}},
+			theorem: imp(exists(D, App{P, v0}), forall(D, App{P, v0})),
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot derive ∃∀ from ∀∃",
+			proof:   Lambda{Pair{c, Lambda{Snd{App{v1, v0}}}}},
+			theorem: imp(forall(D, exists(D, App{App{R, v0}, v1})), exists(D, forall(D, App{App{R, v1}, v0}))),
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot combine unrelated existentials: (∃x. P(x)) × (∃x. Q(x)) -> ∃x. P(x) × Q(x)",
+			proof:   Lambda{Pair{Fst{Fst{v0}}, Pair{Snd{Fst{v0}}, Snd{Snd{v0}}}}},
+			theorem: imp(and(exists(D, App{P, v0}), exists(D, App{Q, v0})), exists(D, and(App{P, v0}, App{Q, v0}))),
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot swap non-symmetric relation arguments",
+			proof:   Lambda{Lambda{Lambda{App{App{v2, v0}, v1}}}},
+			theorem: imp(forall(D, forall(D, App{App{R, v1}, v0})), forall(D, forall(D, App{App{R, v1}, v0}))),
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "dependent Pi with unbound variable in codomain",
+			proof:   forall(D, App{P, v1}),
+			theorem: Universe{},
+			wantErr: ErrUnboundVariable,
+		},
+		{
+			name:    "dependent Sigma with unbound variable in second type",
+			proof:   exists(D, App{P, v1}),
+			theorem: Universe{},
+			wantErr: ErrUnboundVariable,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.proof.HasType(baseCtx(), tt.theorem)
+			require.Error(t, err)
+			require.ErrorIs(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestValidIPLProofs(t *testing.T) {
 	A := Atom{"A"}
 	B := Atom{"B"}
 	C := Atom{"C"}
@@ -484,7 +706,7 @@ func TestValidProofs(t *testing.T) {
 	}
 }
 
-func TestInvalidProofs(t *testing.T) {
+func TestInvalidIPLProofs(t *testing.T) {
 	A := Atom{"A"}
 	B := Atom{"B"}
 	C := Atom{"C"}
