@@ -12,9 +12,8 @@ func EmptyContext() *Context {
 	}
 }
 
-func (c *Context) BindVar(t Expr) int {
+func (c *Context) BindVar(t Expr) {
 	c.bindings = append(c.bindings, t)
-	return len(c.bindings) - 1
 }
 
 func (c *Context) UnbindVar() {
@@ -30,7 +29,7 @@ func (c *Context) GetVarType(index int) (Expr, bool) {
 		return nil, false
 	}
 
-	return c.bindings[index], true
+	return shift(index+1, 0, c.bindings[len(c.bindings)-1-index]), true
 }
 
 func (c *Context) AddGlobal(name string, t Expr) *Context {

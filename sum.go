@@ -55,6 +55,10 @@ func (s Sum) String() string {
 	return left + " + " + right
 }
 
+func (s Sum) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Sum{Left: fn(s.Left), Right: fn(s.Right)}
+}
+
 type Inr struct {
 	Value Expr
 }
@@ -99,6 +103,10 @@ func (i Inr) Equals(other Expr) bool {
 
 func (i Inr) String() string {
 	return fmt.Sprintf("inr(%v)", i.Value)
+}
+
+func (i Inr) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Inr{Value: fn(i.Value)}
 }
 
 type Inl struct {
@@ -147,6 +155,10 @@ func (i Inl) String() string {
 	return fmt.Sprintf("inl(%v)", i.Value)
 }
 
+func (i Inl) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Inl{Value: fn(i.Value)}
+}
+
 type Case struct {
 	Scrutinee   Expr // A + B
 	LeftBranch  Expr // Pi(A, C)
@@ -179,7 +191,9 @@ func (c Case) HasType(ctx *Context, expected Expr) error {
 		}
 	}
 
-	if err := c.LeftBranch.HasType(ctx, Pi{sum.Left, expected}); err != nil {
+	shiftedExpected := shift(1, 0, expected)
+
+	if err := c.LeftBranch.HasType(ctx, Pi{sum.Left, shiftedExpected}); err != nil {
 		return TypeCheckError{
 			Expr:     c,
 			Expected: expected,
@@ -188,7 +202,7 @@ func (c Case) HasType(ctx *Context, expected Expr) error {
 		}
 	}
 
-	if err := c.RightBranch.HasType(ctx, Pi{sum.Right, expected}); err != nil {
+	if err := c.RightBranch.HasType(ctx, Pi{sum.Right, shiftedExpected}); err != nil {
 		return TypeCheckError{
 			Expr:     c,
 			Expected: expected,
@@ -213,4 +227,8 @@ func (c Case) Equals(other Expr) bool {
 
 func (c Case) String() string {
 	return fmt.Sprintf("case(%v, %v, %v)", c.Scrutinee, c.LeftBranch, c.RightBranch)
+}
+
+func (c Case) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Case{Scrutinee: fn(c.Scrutinee), LeftBranch: fn(c.LeftBranch), RightBranch: fn(c.RightBranch)}
 }

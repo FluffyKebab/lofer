@@ -4,6 +4,7 @@ import "fmt"
 
 type Expr interface {
 	fmt.Stringer
+	mapSubExprs(func(Expr) Expr) Expr
 	HasType(ctx *Context, expected Expr) error
 	InferType(ctx *Context) (Expr, error)
 	Equals(other Expr) bool
@@ -49,6 +50,10 @@ func (a Universe) String() string {
 	return "Universe"
 }
 
+func (a Universe) mapSubExprs(fn func(Expr) Expr) Expr {
+	return a
+}
+
 type Atom struct {
 	Name string
 }
@@ -74,6 +79,10 @@ func (a Atom) String() string {
 	return a.Name
 }
 
+func (a Atom) mapSubExprs(fn func(Expr) Expr) Expr {
+	return a
+}
+
 type False struct{}
 
 func (a False) HasType(ctx *Context, expected Expr) error {
@@ -91,6 +100,10 @@ func (a False) Equals(other Expr) bool {
 
 func (a False) String() string {
 	return "False"
+}
+
+func (a False) mapSubExprs(fn func(Expr) Expr) Expr {
+	return a
 }
 
 type Absurd struct {
@@ -145,6 +158,10 @@ func (a Absurd) String() string {
 	return "Absurd " + proof
 }
 
+func (a Absurd) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Absurd{Proof: fn(a.Proof)}
+}
+
 type Variable struct {
 	Index int
 }
@@ -176,4 +193,8 @@ func (v Variable) Equals(other Expr) bool {
 
 func (v Variable) String() string {
 	return fmt.Sprintf("#%d", v.Index)
+}
+
+func (v Variable) mapSubExprs(fn func(Expr) Expr) Expr {
+	return v
 }

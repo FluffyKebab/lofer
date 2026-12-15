@@ -11,6 +11,9 @@ func (p Pi) InferType(ctx *Context) (Expr, error) {
 	if err := p.Domain.HasType(ctx, Universe{}); err != nil {
 		return nil, err
 	}
+	ctx.BindVar(p.Domain)
+	defer ctx.UnbindVar()
+
 	if err := p.Codomain.HasType(ctx, Universe{}); err != nil {
 		return nil, err
 	}
@@ -41,6 +44,10 @@ func (p Pi) String() string {
 	return fmt.Sprintf("%s -> %v", domain, p.Codomain)
 }
 
+func (p Pi) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Pi{Domain: fn(p.Domain), Codomain: fn(p.Codomain)}
+}
+
 type Lambda struct {
 	Body Expr
 }
@@ -62,13 +69,13 @@ func (l Lambda) HasType(ctx *Context, t Expr) error {
 		}
 	}
 
-	idx := ctx.BindVar(pi.Domain)
+	ctx.BindVar(pi.Domain)
 	defer ctx.UnbindVar()
 	if err := l.Body.HasType(ctx, pi.Codomain); err != nil {
 		return TypeCheckError{
 			Expr:     l,
 			Expected: t,
-			Detail:   fmt.Sprintf("bound #%d : %v", idx, pi.Domain),
+			Detail:   fmt.Sprintf("bound #0 : %v", pi.Domain),
 			Err:      err,
 		}
 	}
@@ -89,21 +96,16 @@ func (l Lambda) String() string {
 	return fmt.Sprintf("λ. %v", l.Body)
 }
 
+func (l Lambda) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Lambda{Body: fn(l.Body)}
+}
+
 type App struct {
 	Fn       Expr
 	Argument Expr
 }
 
 func (a App) InferType(ctx *Context) (Expr, error) {
-	argumentType, err := a.Argument.InferType(ctx)
-	if err != nil {
-		return nil, TypeCheckError{
-			Expr:   a,
-			Detail: fmt.Sprintf("inferring argument %q", a.Argument),
-			Err:    err,
-		}
-	}
-
 	funcType, err := a.Fn.InferType(ctx)
 	if err != nil {
 		return nil, TypeCheckError{
@@ -120,19 +122,16 @@ func (a App) InferType(ctx *Context) (Expr, error) {
 		}
 	}
 
-	if !lambda.Domain.Equals(argumentType) {
+	err = a.Argument.HasType(ctx, lambda.Domain)
+	if err != nil {
 		return nil, TypeCheckError{
 			Expr:   a,
-			Detail: fmt.Sprintf("checking argument %q (type %v) against domain %q", a.Argument, argumentType, lambda.Domain),
-			Err: TypeMismatchError{
-				Expr:     a.Argument,
-				Expected: lambda.Domain,
-				Got:      argumentType,
-			},
+			Detail: fmt.Sprintf("checking argument %q against domain %q", a.Argument, lambda.Domain),
+			Err:    err,
 		}
 	}
 
-	return lambda.Codomain, nil
+	return subst(0, a.Argument, lambda.Codomain), nil
 }
 
 func (a App) HasType(ctx *Context, expected Expr) error {
@@ -163,3 +162,12 @@ func (a App) String() string {
 
 	return fn + " " + arg
 }
+
+func (a App) mapSubExprs(fn func(Expr) Expr) Expr {
+	return App{Fn: fn(a.Fn), Argument: fn(a.Argument)}
+}
+
+/*
+
+(lambda 0 0)
+*/

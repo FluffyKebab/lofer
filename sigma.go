@@ -55,6 +55,10 @@ func (s Sigma) String() string {
 	return first + " × " + second
 }
 
+func (s Sigma) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Sigma{First: fn(s.First), Second: fn(s.Second)}
+}
+
 type Pair struct {
 	First  Expr
 	Second Expr
@@ -111,6 +115,10 @@ func (p Pair) String() string {
 	return fmt.Sprintf("(%v, %v)", p.First, p.Second)
 }
 
+func (p Pair) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Pair{First: fn(p.First), Second: fn(p.Second)}
+}
+
 type Fst struct{ Pair Expr }
 
 func (f Fst) InferType(ctx *Context) (Expr, error) {
@@ -151,6 +159,10 @@ func (f Fst) String() string {
 	return fmt.Sprintf("fst(%v)", f.Pair)
 }
 
+func (f Fst) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Fst{Pair: fn(f.Pair)}
+}
+
 type Snd struct{ Pair Expr }
 
 func (s Snd) InferType(ctx *Context) (Expr, error) {
@@ -189,4 +201,8 @@ func (s Snd) Equals(other Expr) bool {
 
 func (s Snd) String() string {
 	return fmt.Sprintf("snd(%v)", s.Pair)
+}
+
+func (s Snd) mapSubExprs(fn func(Expr) Expr) Expr {
+	return Snd{Pair: fn(s.Pair)}
 }

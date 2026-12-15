@@ -8,6 +8,56 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestFOLSocrates(t *testing.T) {
+	Entity := Atom{"Entity"}
+	Human := Atom{"Human"}
+	Mortal := Atom{"Mortal"}
+	socrates := Atom{"socrates"}
+
+	// ∀x : Entity. Human(x) -> Mortal(x)
+	allHumansMortalType := Pi{
+		Domain: Entity,
+		Codomain: Pi{
+			Domain:   App{Human, Variable{0}},
+			Codomain: App{Mortal, Variable{1}},
+		},
+	}
+
+	ctx := EmptyContext().
+		AddGlobal("Entity", Universe{}).
+		AddGlobal("Human", Pi{Entity, Universe{}}).
+		AddGlobal("Mortal", Pi{Entity, Universe{}}).
+		AddGlobal("socrates", Entity).
+		AddGlobal("allHumansMortal", allHumansMortalType).
+		AddGlobal("socratesIsHuman", App{Human, socrates})
+
+	t.Run("universal statement is a valid type", func(t *testing.T) {
+		require.NoError(t, allHumansMortalType.HasType(ctx, Universe{}))
+	})
+
+	t.Run("socrates is mortal", func(t *testing.T) {
+		// (allHumansMortal socrates) socratesIsHuman : Mortal(socrates)
+		proof := App{App{Atom{"allHumansMortal"}, socrates}, Atom{"socratesIsHuman"}}
+		goal := App{Mortal, socrates}
+
+		require.NoError(t, proof.HasType(ctx, goal))
+	})
+
+	t.Run("closed syllogism theorem", func(t *testing.T) {
+		// (∀x : Entity. Human(x) -> Mortal(x)) -> Human(socrates) -> Mortal(socrates)
+		theorem := Pi{
+			Domain: allHumansMortalType,
+			Codomain: Pi{
+				Domain:   App{Human, socrates},
+				Codomain: App{Mortal, socrates},
+			},
+		}
+		proof := Lambda{Lambda{App{App{Variable{1}, socrates}, Variable{0}}}}
+
+		require.NoError(t, proof.HasType(ctx, theorem))
+	})
+}
+
 func TestValidProofs(t *testing.T) {
 	A := Atom{"A"}
 	B := Atom{"B"}
@@ -42,92 +92,97 @@ func TestValidProofs(t *testing.T) {
 		},
 		{
 			name:    "constant / weakening (K combinator): A -> B -> A",
-			proof:   Lambda{Lambda{Variable{0}}},
+			proof:   Lambda{Lambda{Variable{1}}},
 			theorem: Pi{A, Pi{B, A}},
 		},
 		{
 			name:    "second projection (K* combinator): A -> B -> B",
-			proof:   Lambda{Lambda{Variable{1}}},
+			proof:   Lambda{Lambda{Variable{0}}},
 			theorem: Pi{A, Pi{B, B}},
 		},
 		{
 			name:    "curried modus ponens: A -> (A -> B) -> B",
-			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
 			theorem: Pi{A, Pi{Pi{A, B}, B}},
 		},
 		{
 			name:    "function application: (A -> B) -> A -> B",
-			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
 			theorem: Pi{Pi{A, B}, Pi{A, B}},
 		},
 		{
 			name:    "composition / hypothetical syllogism (B combinator): (A -> B) -> (B -> C) -> A -> C",
-			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{0}, Variable{2}}}}}},
+			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{2}, Variable{0}}}}}},
 			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{A, C}}},
 		},
 		{
 			name:    "distribution of implication (S combinator): (A -> B -> C) -> (A -> B) -> A -> C",
-			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{2}}, App{Variable{1}, Variable{2}}}}}},
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{2}, Variable{0}}, App{Variable{1}, Variable{0}}}}}},
 			theorem: Pi{Pi{A, Pi{B, C}}, Pi{Pi{A, B}, Pi{A, C}}},
 		},
 		{
 			name:    "flip arguments (C combinator): (A -> B -> C) -> B -> A -> C",
-			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{2}}, Variable{1}}}}},
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{2}, Variable{0}}, Variable{1}}}}},
 			theorem: Pi{Pi{A, Pi{B, C}}, Pi{B, Pi{A, C}}},
 		},
 		{
 			name:    "contraction (W combinator): (A -> A -> B) -> A -> B",
-			proof:   Lambda{Lambda{App{App{Variable{0}, Variable{1}}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{App{Variable{1}, Variable{0}}, Variable{0}}}},
 			theorem: Pi{Pi{A, Pi{A, B}}, Pi{A, B}},
 		},
 		{
 			name:    "contraposition: (A -> B) -> ¬B -> ¬A",
-			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{0}, Variable{2}}}}}},
+			proof:   Lambda{Lambda{Lambda{App{Variable{1}, App{Variable{2}, Variable{0}}}}}},
 			theorem: Pi{Pi{A, B}, Pi{not(B), not(A)}},
 		},
 		{
 			name:    "double negation introduction: A -> ¬¬A",
-			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
 			theorem: Pi{A, not(not(A))},
 		},
 		{
+			name:    "triple negation elimination: ¬¬¬A -> ¬A",
+			proof:   Lambda{Lambda{App{Variable{1}, Lambda{App{Variable{0}, Variable{1}}}}}},
+			theorem: Pi{not(not(not(A))), not(A)},
+		},
+		{
 			name:    "higher-order application: ((A -> B) -> C) -> (A -> B) -> C",
-			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
 			theorem: Pi{Pi{Pi{A, B}, C}, Pi{Pi{A, B}, C}},
 		},
 		{
 			name:    "curried partial application: (A -> B -> C) -> A -> (B -> C)",
-			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
 			theorem: Pi{Pi{A, Pi{B, C}}, Pi{A, Pi{B, C}}},
 		},
 		{
 			name:    "church numeral 0: (A -> A) -> A -> A",
-			proof:   Lambda{Lambda{Variable{1}}},
+			proof:   Lambda{Lambda{Variable{0}}},
 			theorem: Pi{Pi{A, A}, Pi{A, A}},
 		},
 		{
 			name:    "church numeral 1: (A -> A) -> A -> A",
-			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
 			theorem: Pi{Pi{A, A}, Pi{A, A}},
 		},
 		{
 			name:    "church numeral 2: (A -> A) -> A -> A",
-			proof:   Lambda{Lambda{App{Variable{0}, App{Variable{0}, Variable{1}}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, App{Variable{1}, Variable{0}}}}},
 			theorem: Pi{Pi{A, A}, Pi{A, A}},
 		},
 		{
 			name:    "church numeral 3: (A -> A) -> A -> A",
-			proof:   Lambda{Lambda{App{Variable{0}, App{Variable{0}, App{Variable{0}, Variable{1}}}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, App{Variable{1}, App{Variable{1}, Variable{0}}}}}},
 			theorem: Pi{Pi{A, A}, Pi{A, A}},
 		},
 		{
 			name:    "church boolean true: A -> A -> A",
-			proof:   Lambda{Lambda{Variable{0}}},
+			proof:   Lambda{Lambda{Variable{1}}},
 			theorem: Pi{A, Pi{A, A}},
 		},
 		{
 			name:    "church boolean false: A -> A -> A",
-			proof:   Lambda{Lambda{Variable{1}}},
+			proof:   Lambda{Lambda{Variable{0}}},
 			theorem: Pi{A, Pi{A, A}},
 		},
 		{
@@ -192,12 +247,12 @@ func TestValidProofs(t *testing.T) {
 		},
 		{
 			name:    "principle of explosion: A -> ¬A -> B",
-			proof:   Lambda{Lambda{Absurd{App{Variable{1}, Variable{0}}}}},
+			proof:   Lambda{Lambda{Absurd{App{Variable{0}, Variable{1}}}}},
 			theorem: Pi{A, Pi{not(A), B}},
 		},
 		{
 			name:    "principle of explosion (swapped): ¬A -> A -> B",
-			proof:   Lambda{Lambda{Absurd{App{Variable{0}, Variable{1}}}}},
+			proof:   Lambda{Lambda{Absurd{App{Variable{1}, Variable{0}}}}},
 			theorem: Pi{not(A), Pi{A, B}},
 		},
 		{
@@ -209,6 +264,11 @@ func TestValidProofs(t *testing.T) {
 			name:    "absurd from global False",
 			proof:   Absurd{Atom{"bot"}},
 			theorem: A,
+		},
+		{
+			name:    "absurd as application argument",
+			proof:   App{Atom{"f"}, Absurd{Atom{"bot"}}},
+			theorem: B,
 		},
 		{
 			name:    "absurd from global contradiction",
@@ -227,7 +287,7 @@ func TestValidProofs(t *testing.T) {
 		},
 		{
 			name:    "conjunction introduction: A -> B -> A × B",
-			proof:   Lambda{Lambda{Pair{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{Pair{Variable{1}, Variable{0}}}},
 			theorem: Pi{A, Pi{B, Sigma{A, B}}},
 		},
 		{
@@ -271,23 +331,28 @@ func TestValidProofs(t *testing.T) {
 			theorem: Pi{Sigma{A, A}, A},
 		},
 		{
+			name:    "currying (exportation): (A × B -> C) -> A -> B -> C",
+			proof:   Lambda{Lambda{Lambda{App{Variable{2}, Pair{Variable{1}, Variable{0}}}}}},
+			theorem: Pi{Pi{Sigma{A, B}, C}, Pi{A, Pi{B, C}}},
+		},
+		{
 			name:    "uncurrying (importation): (A -> B -> C) -> A × B -> C",
-			proof:   Lambda{Lambda{App{App{Variable{0}, Fst{Variable{1}}}, Snd{Variable{1}}}}},
+			proof:   Lambda{Lambda{App{App{Variable{1}, Fst{Variable{0}}}, Snd{Variable{0}}}}},
 			theorem: Pi{Pi{A, Pi{B, C}}, Pi{Sigma{A, B}, C}},
 		},
 		{
 			name:    "implication distributes over conjunction: (A -> B × C) -> (A -> B) × (A -> C)",
-			proof:   Lambda{Pair{Lambda{Fst{App{Variable{0}, Variable{1}}}}, Lambda{Snd{App{Variable{0}, Variable{1}}}}}},
+			proof:   Lambda{Pair{Lambda{Fst{App{Variable{1}, Variable{0}}}}, Lambda{Snd{App{Variable{1}, Variable{0}}}}}},
 			theorem: Pi{Pi{A, Sigma{B, C}}, Sigma{Pi{A, B}, Pi{A, C}}},
 		},
 		{
 			name:    "conjunction of implications: (A -> B) × (A -> C) -> A -> B × C",
-			proof:   Lambda{Lambda{Pair{App{Fst{Variable{0}}, Variable{1}}, App{Snd{Variable{0}}, Variable{1}}}}},
+			proof:   Lambda{Lambda{Pair{App{Fst{Variable{1}}, Variable{0}}, App{Snd{Variable{1}}, Variable{0}}}}},
 			theorem: Pi{Sigma{Pi{A, B}, Pi{A, C}}, Pi{A, Sigma{B, C}}},
 		},
 		{
 			name:    "conjunction monotonicity: (A -> B) -> (B -> C) -> A × B -> B × C",
-			proof:   Lambda{Lambda{Lambda{Pair{App{Variable{0}, Fst{Variable{2}}}, App{Variable{1}, Snd{Variable{2}}}}}}},
+			proof:   Lambda{Lambda{Lambda{Pair{App{Variable{2}, Fst{Variable{0}}}, App{Variable{1}, Snd{Variable{0}}}}}}},
 			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{Sigma{A, B}, Sigma{B, C}}}},
 		},
 		{
@@ -302,17 +367,17 @@ func TestValidProofs(t *testing.T) {
 		},
 		{
 			name:    "de Morgan weakening left: ¬A -> ¬(A × B)",
-			proof:   Lambda{Lambda{App{Variable{0}, Fst{Variable{1}}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Fst{Variable{0}}}}},
 			theorem: Pi{not(A), not(Sigma{A, B})},
 		},
 		{
 			name:    "de Morgan weakening right: ¬B -> ¬(A × B)",
-			proof:   Lambda{Lambda{App{Variable{0}, Snd{Variable{1}}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Snd{Variable{0}}}}},
 			theorem: Pi{not(B), not(Sigma{A, B})},
 		},
 		{
 			name:    "pair of negations implies negated conjunction: ¬A × ¬B -> ¬(A × B)",
-			proof:   Lambda{Lambda{App{Fst{Variable{0}}, Fst{Variable{1}}}}},
+			proof:   Lambda{Lambda{App{Fst{Variable{1}}, Fst{Variable{0}}}}},
 			theorem: Pi{Sigma{not(A), not(B)}, not(Sigma{A, B})},
 		},
 		{
@@ -342,62 +407,67 @@ func TestValidProofs(t *testing.T) {
 		},
 		{
 			name:    "disjunction elimination: (A -> C) -> (B -> C) -> (A + B) -> C",
-			proof:   Lambda{Lambda{Lambda{Case{Variable{2}, Variable{0}, Variable{1}}}}},
+			proof:   Lambda{Lambda{Lambda{Case{Variable{0}, Variable{2}, Variable{1}}}}},
 			theorem: Pi{Pi{A, C}, Pi{Pi{B, C}, Pi{Sum{A, B}, C}}},
 		},
 		{
 			name:    "disjunction commutativity: A + B -> B + A",
-			proof:   Lambda{Case{Variable{0}, Lambda{Inr{Variable{1}}}, Lambda{Inl{Variable{1}}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Inr{Variable{0}}}, Lambda{Inl{Variable{0}}}}},
 			theorem: Pi{Sum{A, B}, Sum{B, A}},
 		},
 		{
 			name:    "disjunction associativity left-to-right: (A + B) + C -> A + (B + C)",
-			proof:   Lambda{Case{Variable{0}, Lambda{Case{Variable{1}, Lambda{Inl{Variable{2}}}, Lambda{Inr{Inl{Variable{2}}}}}}, Lambda{Inr{Inr{Variable{1}}}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Case{Variable{0}, Lambda{Inl{Variable{0}}}, Lambda{Inr{Inl{Variable{0}}}}}}, Lambda{Inr{Inr{Variable{0}}}}}},
 			theorem: Pi{Sum{Sum{A, B}, C}, Sum{A, Sum{B, C}}},
 		},
 		{
 			name:    "disjunction associativity right-to-left: A + (B + C) -> (A + B) + C",
-			proof:   Lambda{Case{Variable{0}, Lambda{Inl{Inl{Variable{1}}}}, Lambda{Case{Variable{1}, Lambda{Inl{Inr{Variable{2}}}}, Lambda{Inr{Variable{2}}}}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Inl{Inl{Variable{0}}}}, Lambda{Case{Variable{0}, Lambda{Inl{Inr{Variable{0}}}}, Lambda{Inr{Variable{0}}}}}}},
 			theorem: Pi{Sum{A, Sum{B, C}}, Sum{Sum{A, B}, C}},
 		},
 		{
 			name:    "disjunction idempotence: A + A -> A",
-			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{0}}, Lambda{Variable{0}}}},
 			theorem: Pi{Sum{A, A}, A},
 		},
 		{
 			name:    "disjunction unit right: A + False -> A",
-			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Absurd{Variable{1}}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{0}}, Lambda{Absurd{Variable{0}}}}},
 			theorem: Pi{Sum{A, F}, A},
 		},
 		{
 			name:    "disjunction unit left: False + A -> A",
-			proof:   Lambda{Case{Variable{0}, Lambda{Absurd{Variable{1}}}, Lambda{Variable{1}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Absurd{Variable{0}}}, Lambda{Variable{0}}}},
 			theorem: Pi{Sum{F, A}, A},
 		},
 		{
 			name:    "disjunctive syllogism: (A + B) -> ¬A -> B",
-			proof:   Lambda{Lambda{Case{Variable{0}, Lambda{Absurd{App{Variable{1}, Variable{2}}}}, Lambda{Variable{2}}}}},
+			proof:   Lambda{Lambda{Case{Variable{1}, Lambda{Absurd{App{Variable{1}, Variable{0}}}}, Lambda{Variable{0}}}}},
 			theorem: Pi{Sum{A, B}, Pi{not(A), B}},
 		},
 		{
 			name:    "conjunction distributes over disjunction: A × (B + C) -> (A × B) + (A × C)",
-			proof:   Lambda{Case{Snd{Variable{0}}, Lambda{Inl{Pair{Fst{Variable{0}}, Variable{1}}}}, Lambda{Inr{Pair{Fst{Variable{0}}, Variable{1}}}}}},
+			proof:   Lambda{Case{Snd{Variable{0}}, Lambda{Inl{Pair{Fst{Variable{1}}, Variable{0}}}}, Lambda{Inr{Pair{Fst{Variable{1}}, Variable{0}}}}}},
 			theorem: Pi{Sigma{A, Sum{B, C}}, Sum{Sigma{A, B}, Sigma{A, C}}},
 		},
 		{
 			name:    "disjunction of conjunctions factors: (A × B) + (A × C) -> A × (B + C)",
-			proof:   Lambda{Case{Variable{0}, Lambda{Pair{Fst{Variable{1}}, Inl{Snd{Variable{1}}}}}, Lambda{Pair{Fst{Variable{1}}, Inr{Snd{Variable{1}}}}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Pair{Fst{Variable{0}}, Inl{Snd{Variable{0}}}}}, Lambda{Pair{Fst{Variable{0}}, Inr{Snd{Variable{0}}}}}}},
 			theorem: Pi{Sum{Sigma{A, B}, Sigma{A, C}}, Sigma{A, Sum{B, C}}},
 		},
 		{
 			name:    "de Morgan: ¬A × ¬B -> ¬(A + B)",
-			proof:   Lambda{Lambda{Case{Variable{1}, Fst{Variable{0}}, Snd{Variable{0}}}}},
+			proof:   Lambda{Lambda{Case{Variable{0}, Fst{Variable{1}}, Snd{Variable{1}}}}},
 			theorem: Pi{Sigma{not(A), not(B)}, not(Sum{A, B})},
 		},
 		{
+			name:    "de Morgan: ¬(A + B) -> ¬A × ¬B",
+			proof:   Lambda{Pair{Lambda{App{Variable{1}, Inl{Variable{0}}}}, Lambda{App{Variable{1}, Inr{Variable{0}}}}}},
+			theorem: Pi{not(Sum{A, B}), Sigma{not(A), not(B)}},
+		},
+		{
 			name:    "de Morgan: ¬A + ¬B -> ¬(A × B)",
-			proof:   Lambda{Lambda{Case{Variable{0}, Lambda{App{Variable{2}, Fst{Variable{1}}}}, Lambda{App{Variable{2}, Snd{Variable{1}}}}}}},
+			proof:   Lambda{Lambda{Case{Variable{1}, Lambda{App{Variable{0}, Fst{Variable{1}}}}, Lambda{App{Variable{0}, Snd{Variable{1}}}}}}},
 			theorem: Pi{Sum{not(A), not(B)}, not(Sigma{A, B})},
 		},
 		{
@@ -441,32 +511,32 @@ func TestInvalidProofs(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name:    "wrong variable returned for K: λ. λ. #1 against A -> B -> A",
-			proof:   Lambda{Lambda{Variable{1}}},
+			name:    "wrong variable returned for K: λ. λ. #0 against A -> B -> A",
+			proof:   Lambda{Lambda{Variable{0}}},
 			theorem: Pi{A, Pi{B, A}},
 			wantErr: ErrInvalidType,
 		},
 		{
-			name:    "wrong variable returned for K*: λ. λ. #0 against A -> B -> B",
-			proof:   Lambda{Lambda{Variable{0}}},
+			name:    "wrong variable returned for K*: λ. λ. #1 against A -> B -> B",
+			proof:   Lambda{Lambda{Variable{1}}},
 			theorem: Pi{A, Pi{B, B}},
 			wantErr: ErrInvalidType,
 		},
 		{
 			name:    "argument type mismatch in application",
-			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
+			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
 			theorem: Pi{B, Pi{Pi{A, C}, C}},
 			wantErr: ErrInvalidType,
 		},
 		{
 			name:    "swapped function and argument in application",
-			proof:   Lambda{Lambda{App{Variable{0}, Variable{1}}}},
+			proof:   Lambda{Lambda{App{Variable{1}, Variable{0}}}},
 			theorem: Pi{A, Pi{Pi{A, B}, B}},
 			wantErr: ErrNotPiType,
 		},
 		{
 			name:    "over-applied function",
-			proof:   Lambda{Lambda{Lambda{App{App{Variable{0}, Variable{1}}, Variable{2}}}}},
+			proof:   Lambda{Lambda{Lambda{App{App{Variable{2}, Variable{1}}, Variable{0}}}}},
 			theorem: Pi{Pi{A, B}, Pi{A, Pi{C, B}}},
 			wantErr: ErrNotPiType,
 		},
@@ -502,7 +572,7 @@ func TestInvalidProofs(t *testing.T) {
 		},
 		{
 			name:    "incomplete composition returns B instead of C",
-			proof:   Lambda{Lambda{Lambda{App{Variable{0}, Variable{2}}}}},
+			proof:   Lambda{Lambda{Lambda{App{Variable{2}, Variable{0}}}}},
 			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{A, C}}},
 			wantErr: ErrInvalidType,
 		},
@@ -531,9 +601,9 @@ func TestInvalidProofs(t *testing.T) {
 			wantErr: ErrInvalidType,
 		},
 		{
-			name:    "unannotated lambda as application argument cannot be inferred",
-			proof:   Lambda{Lambda{App{Variable{0}, Lambda{App{Variable{2}, Variable{1}}}}}},
-			theorem: Pi{not(not(not(A))), not(A)},
+			name:    "unannotated lambda as application function cannot be inferred",
+			proof:   App{Lambda{Variable{0}}, Atom{"a"}},
+			theorem: A,
 			wantErr: ErrCannotInfer,
 		},
 		{
@@ -565,12 +635,6 @@ func TestInvalidProofs(t *testing.T) {
 			proof:   Absurd{Lambda{Variable{0}}},
 			theorem: A,
 			wantErr: ErrNotPiType,
-		},
-		{
-			name:    "absurd as application argument cannot be inferred",
-			proof:   App{Atom{"f"}, Absurd{Atom{"bot"}}},
-			theorem: B,
-			wantErr: ErrCannotInfer,
 		},
 		{
 			name:    "wrong projection fst for A × B -> B",
@@ -616,14 +680,8 @@ func TestInvalidProofs(t *testing.T) {
 		},
 		{
 			name:    "fst on unannotated pair cannot be inferred",
-			proof:   Lambda{Lambda{Fst{Pair{Variable{0}, Variable{1}}}}},
+			proof:   Lambda{Lambda{Fst{Pair{Variable{1}, Variable{0}}}}},
 			theorem: Pi{A, Pi{B, A}},
-			wantErr: ErrCannotInfer,
-		},
-		{
-			name:    "unannotated pair as application argument cannot be inferred",
-			proof:   Lambda{Lambda{Lambda{App{Variable{0}, Pair{Variable{1}, Variable{2}}}}}},
-			theorem: Pi{Pi{Sigma{A, B}, C}, Pi{A, Pi{B, C}}},
 			wantErr: ErrCannotInfer,
 		},
 		{
@@ -682,19 +740,19 @@ func TestInvalidProofs(t *testing.T) {
 		},
 		{
 			name:    "case on non-Sum scrutinee",
-			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{0}}, Lambda{Variable{0}}}},
 			theorem: Pi{A, A},
 			wantErr: ErrNotSumType,
 		},
 		{
 			name:    "case with mismatched left branch return type",
-			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{0}}, Lambda{Variable{0}}}},
 			theorem: Pi{Sum{A, B}, B},
 			wantErr: ErrInvalidType,
 		},
 		{
 			name:    "case with mismatched right branch return type",
-			proof:   Lambda{Case{Variable{0}, Lambda{Variable{1}}, Lambda{Variable{1}}}},
+			proof:   Lambda{Case{Variable{0}, Lambda{Variable{0}}, Lambda{Variable{0}}}},
 			theorem: Pi{Sum{A, B}, A},
 			wantErr: ErrInvalidType,
 		},
@@ -765,17 +823,17 @@ func TestInferType(t *testing.T) {
 		{"sum", Sum{A, B}, Universe{}},
 		{"type global", A, Universe{}},
 		{"value global", Atom{"a"}, A},
-		{"bound variable 0", Variable{0}, A},
+		{"bound variable 0 (sigma)", Variable{0}, Sigma{A, B}},
 		{"bound variable 1", Variable{1}, Pi{A, B}},
-		{"bound variable 2 (sigma)", Variable{2}, Sigma{A, B}},
-		{"application of bound variables", App{Variable{1}, Variable{0}}, B},
+		{"bound variable 2", Variable{2}, A},
+		{"application of bound variables", App{Variable{1}, Variable{2}}, B},
 		{"partial curried application", App{Atom{"h"}, Atom{"a"}}, Pi{B, C}},
 		{"full curried application", App{App{Atom{"h"}, Atom{"a"}}, Atom{"b"}}, C},
 		{"nested application", App{Atom{"g"}, App{Atom{"f"}, Atom{"a"}}}, C},
 		{"fst of global pair", Fst{Atom{"p"}}, A},
 		{"snd of global pair", Snd{Atom{"p"}}, B},
-		{"fst of bound pair", Fst{Variable{2}}, A},
-		{"snd of bound pair", Snd{Variable{2}}, B},
+		{"fst of bound pair", Fst{Variable{0}}, A},
+		{"snd of bound pair", Snd{Variable{0}}, B},
 		{"nested fst of snd", Fst{Snd{Atom{"nested"}}}, B},
 		{"nested snd of snd", Snd{Snd{Atom{"nested"}}}, C},
 	}
@@ -1038,7 +1096,7 @@ func TestErrors(t *testing.T) {
 		require.Equal(t, Atom{"B"}, mismatch.Got)
 		require.Equal(
 			t,
-			`checking argument "b" (type B) against domain "A" in "f b": type mismatch for "b": expected A, got B`,
+			`checking argument "b" against domain "A" in "f b": type mismatch for "b": expected A, got B`,
 			err.Error(),
 		)
 	})
