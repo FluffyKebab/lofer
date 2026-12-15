@@ -25,7 +25,8 @@ func TestValidProofs(t *testing.T) {
 			AddGlobal("f", Pi{A, B}).
 			AddGlobal("g", Pi{B, C}).
 			AddGlobal("bot", F).
-			AddGlobal("notA", not(A))
+			AddGlobal("notA", not(A)).
+			AddGlobal("p", Sigma{A, B})
 	}
 
 	tests := []struct {
@@ -213,6 +214,116 @@ func TestValidProofs(t *testing.T) {
 			proof:   Absurd{App{Atom{"notA"}, Atom{"a"}}},
 			theorem: B,
 		},
+		{
+			name:    "sigma formation: A × B : Universe",
+			proof:   Sigma{A, B},
+			theorem: Universe{},
+		},
+		{
+			name:    "nested sigma formation: (A × B) × C : Universe",
+			proof:   Sigma{Sigma{A, B}, C},
+			theorem: Universe{},
+		},
+		{
+			name:    "conjunction introduction: A -> B -> A × B",
+			proof:   Lambda{Lambda{Pair{Variable{0}, Variable{1}}}},
+			theorem: Pi{A, Pi{B, Sigma{A, B}}},
+		},
+		{
+			name:    "conjunction elimination left: A × B -> A",
+			proof:   Lambda{Fst{Variable{0}}},
+			theorem: Pi{Sigma{A, B}, A},
+		},
+		{
+			name:    "conjunction elimination right: A × B -> B",
+			proof:   Lambda{Snd{Variable{0}}},
+			theorem: Pi{Sigma{A, B}, B},
+		},
+		{
+			name:    "modus ponens via conjunction: (A -> B) × A -> B",
+			proof:   Lambda{App{Fst{Variable{0}}, Snd{Variable{0}}}},
+			theorem: Pi{Sigma{Pi{A, B}, A}, B},
+		},
+		{
+			name:    "conjunction commutativity: A × B -> B × A",
+			proof:   Lambda{Pair{Snd{Variable{0}}, Fst{Variable{0}}}},
+			theorem: Pi{Sigma{A, B}, Sigma{B, A}},
+		},
+		{
+			name:    "conjunction associativity left-to-right: (A × B) × C -> A × (B × C)",
+			proof:   Lambda{Pair{Fst{Fst{Variable{0}}}, Pair{Snd{Fst{Variable{0}}}, Snd{Variable{0}}}}},
+			theorem: Pi{Sigma{Sigma{A, B}, C}, Sigma{A, Sigma{B, C}}},
+		},
+		{
+			name:    "conjunction associativity right-to-left: A × (B × C) -> (A × B) × C",
+			proof:   Lambda{Pair{Pair{Fst{Variable{0}}, Fst{Snd{Variable{0}}}}, Snd{Snd{Variable{0}}}}},
+			theorem: Pi{Sigma{A, Sigma{B, C}}, Sigma{Sigma{A, B}, C}},
+		},
+		{
+			name:    "conjunction idempotence (duplication): A -> A × A",
+			proof:   Lambda{Pair{Variable{0}, Variable{0}}},
+			theorem: Pi{A, Sigma{A, A}},
+		},
+		{
+			name:    "conjunction idempotence (projection): A × A -> A",
+			proof:   Lambda{Fst{Variable{0}}},
+			theorem: Pi{Sigma{A, A}, A},
+		},
+		{
+			name:    "uncurrying (importation): (A -> B -> C) -> A × B -> C",
+			proof:   Lambda{Lambda{App{App{Variable{0}, Fst{Variable{1}}}, Snd{Variable{1}}}}},
+			theorem: Pi{Pi{A, Pi{B, C}}, Pi{Sigma{A, B}, C}},
+		},
+		{
+			name:    "implication distributes over conjunction: (A -> B × C) -> (A -> B) × (A -> C)",
+			proof:   Lambda{Pair{Lambda{Fst{App{Variable{0}, Variable{1}}}}, Lambda{Snd{App{Variable{0}, Variable{1}}}}}},
+			theorem: Pi{Pi{A, Sigma{B, C}}, Sigma{Pi{A, B}, Pi{A, C}}},
+		},
+		{
+			name:    "conjunction of implications: (A -> B) × (A -> C) -> A -> B × C",
+			proof:   Lambda{Lambda{Pair{App{Fst{Variable{0}}, Variable{1}}, App{Snd{Variable{0}}, Variable{1}}}}},
+			theorem: Pi{Sigma{Pi{A, B}, Pi{A, C}}, Pi{A, Sigma{B, C}}},
+		},
+		{
+			name:    "conjunction monotonicity: (A -> B) -> (B -> C) -> A × B -> B × C",
+			proof:   Lambda{Lambda{Lambda{Pair{App{Variable{0}, Fst{Variable{2}}}, App{Variable{1}, Snd{Variable{2}}}}}}},
+			theorem: Pi{Pi{A, B}, Pi{Pi{B, C}, Pi{Sigma{A, B}, Sigma{B, C}}}},
+		},
+		{
+			name:    "non-contradiction: ¬(A × ¬A)",
+			proof:   Lambda{App{Snd{Variable{0}}, Fst{Variable{0}}}},
+			theorem: not(Sigma{A, not(A)}),
+		},
+		{
+			name:    "explosion from conjunctive contradiction: A × ¬A -> B",
+			proof:   Lambda{Absurd{App{Snd{Variable{0}}, Fst{Variable{0}}}}},
+			theorem: Pi{Sigma{A, not(A)}, B},
+		},
+		{
+			name:    "de Morgan weakening left: ¬A -> ¬(A × B)",
+			proof:   Lambda{Lambda{App{Variable{0}, Fst{Variable{1}}}}},
+			theorem: Pi{not(A), not(Sigma{A, B})},
+		},
+		{
+			name:    "de Morgan weakening right: ¬B -> ¬(A × B)",
+			proof:   Lambda{Lambda{App{Variable{0}, Snd{Variable{1}}}}},
+			theorem: Pi{not(B), not(Sigma{A, B})},
+		},
+		{
+			name:    "pair of negations implies negated conjunction: ¬A × ¬B -> ¬(A × B)",
+			proof:   Lambda{Lambda{App{Fst{Variable{0}}, Fst{Variable{1}}}}},
+			theorem: Pi{Sigma{not(A), not(B)}, not(Sigma{A, B})},
+		},
+		{
+			name:    "pair of global atoms",
+			proof:   Pair{Atom{"a"}, Atom{"b"}},
+			theorem: Sigma{A, B},
+		},
+		{
+			name:    "projections of global pair",
+			proof:   Pair{Snd{Atom{"p"}}, Fst{Atom{"p"}}},
+			theorem: Sigma{B, A},
+		},
 	}
 
 	for _, tt := range tests {
@@ -235,8 +346,10 @@ func TestInvalidProofs(t *testing.T) {
 			AddGlobal("B", Universe{}).
 			AddGlobal("C", Universe{}).
 			AddGlobal("a", A).
+			AddGlobal("b", B).
 			AddGlobal("f", Pi{A, B}).
-			AddGlobal("bot", F)
+			AddGlobal("bot", F).
+			AddGlobal("p", Sigma{A, B})
 	}
 
 	tests := []struct {
@@ -377,6 +490,90 @@ func TestInvalidProofs(t *testing.T) {
 			theorem: B,
 			wantErr: ErrCannotInfer,
 		},
+		{
+			name:    "wrong projection fst for A × B -> B",
+			proof:   Lambda{Fst{Variable{0}}},
+			theorem: Pi{Sigma{A, B}, B},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "wrong projection snd for A × B -> A",
+			proof:   Lambda{Snd{Variable{0}}},
+			theorem: Pi{Sigma{A, B}, A},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "unswapped pair does not prove commutativity A × B -> B × A",
+			proof:   Lambda{Pair{Fst{Variable{0}}, Snd{Variable{0}}}},
+			theorem: Pi{Sigma{A, B}, Sigma{B, A}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "cannot derive A × B from A alone",
+			proof:   Lambda{Pair{Variable{0}, Variable{0}}},
+			theorem: Pi{A, Sigma{A, B}},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "pair checked against non-Sigma type",
+			proof:   Lambda{Pair{Variable{0}, Variable{0}}},
+			theorem: Pi{A, Pi{A, A}},
+			wantErr: ErrNotSigmaType,
+		},
+		{
+			name:    "fst on non-Sigma type",
+			proof:   Lambda{Fst{Variable{0}}},
+			theorem: Pi{A, A},
+			wantErr: ErrNotSigmaType,
+		},
+		{
+			name:    "snd on non-Sigma Pi type",
+			proof:   Lambda{Snd{Variable{0}}},
+			theorem: Pi{Pi{A, B}, B},
+			wantErr: ErrNotSigmaType,
+		},
+		{
+			name:    "fst on unannotated pair cannot be inferred",
+			proof:   Lambda{Lambda{Fst{Pair{Variable{0}, Variable{1}}}}},
+			theorem: Pi{A, Pi{B, A}},
+			wantErr: ErrCannotInfer,
+		},
+		{
+			name:    "unannotated pair as application argument cannot be inferred",
+			proof:   Lambda{Lambda{Lambda{App{Variable{0}, Pair{Variable{1}, Variable{2}}}}}},
+			theorem: Pi{Pi{Sigma{A, B}, C}, Pi{A, Pi{B, C}}},
+			wantErr: ErrCannotInfer,
+		},
+		{
+			name:    "sigma with non-Universe first type",
+			proof:   Sigma{Atom{"a"}, B},
+			theorem: Universe{},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "sigma with non-Universe second type",
+			proof:   Sigma{A, Atom{"b"}},
+			theorem: Universe{},
+			wantErr: ErrInvalidType,
+		},
+		{
+			name:    "fst on unbound variable",
+			proof:   Lambda{Fst{Variable{1}}},
+			theorem: Pi{Sigma{A, B}, A},
+			wantErr: ErrUnboundVariable,
+		},
+		{
+			name:    "snd on undefined global",
+			proof:   Snd{Atom{"missing"}},
+			theorem: B,
+			wantErr: ErrUndefinedGlobal,
+		},
+		{
+			name:    "global pair projection checked against wrong type",
+			proof:   Fst{Atom{"p"}},
+			theorem: B,
+			wantErr: ErrInvalidType,
+		},
 	}
 
 	for _, tt := range tests {
@@ -401,9 +598,12 @@ func TestInferType(t *testing.T) {
 		AddGlobal("b", B).
 		AddGlobal("f", Pi{A, B}).
 		AddGlobal("g", Pi{B, C}).
-		AddGlobal("h", Pi{A, Pi{B, C}})
+		AddGlobal("h", Pi{A, Pi{B, C}}).
+		AddGlobal("p", Sigma{A, B}).
+		AddGlobal("nested", Sigma{A, Sigma{B, C}})
 	ctx.BindVar(A)
 	ctx.BindVar(Pi{A, B})
+	ctx.BindVar(Sigma{A, B})
 
 	tests := []struct {
 		name string
@@ -413,14 +613,22 @@ func TestInferType(t *testing.T) {
 		{"universe", Universe{}, Universe{}},
 		{"false", False{}, Universe{}},
 		{"pi", Pi{A, B}, Universe{}},
+		{"sigma", Sigma{A, B}, Universe{}},
 		{"type global", A, Universe{}},
 		{"value global", Atom{"a"}, A},
 		{"bound variable 0", Variable{0}, A},
 		{"bound variable 1", Variable{1}, Pi{A, B}},
+		{"bound variable 2 (sigma)", Variable{2}, Sigma{A, B}},
 		{"application of bound variables", App{Variable{1}, Variable{0}}, B},
 		{"partial curried application", App{Atom{"h"}, Atom{"a"}}, Pi{B, C}},
 		{"full curried application", App{App{Atom{"h"}, Atom{"a"}}, Atom{"b"}}, C},
 		{"nested application", App{Atom{"g"}, App{Atom{"f"}, Atom{"a"}}}, C},
+		{"fst of global pair", Fst{Atom{"p"}}, A},
+		{"snd of global pair", Snd{Atom{"p"}}, B},
+		{"fst of bound pair", Fst{Variable{2}}, A},
+		{"snd of bound pair", Snd{Variable{2}}, B},
+		{"nested fst of snd", Fst{Snd{Atom{"nested"}}}, B},
+		{"nested snd of snd", Snd{Snd{Atom{"nested"}}}, C},
 	}
 
 	for _, tt := range tests {
@@ -448,6 +656,14 @@ func TestExprEquals(t *testing.T) {
 		App{Variable{1}, Variable{0}},
 		Pi{Atom{"A"}, Atom{"B"}},
 		Pi{Atom{"B"}, Atom{"A"}},
+		Sigma{Atom{"A"}, Atom{"B"}},
+		Sigma{Atom{"B"}, Atom{"A"}},
+		Pair{Atom{"A"}, Atom{"B"}},
+		Pair{Atom{"B"}, Atom{"A"}},
+		Fst{Variable{0}},
+		Fst{Variable{1}},
+		Snd{Variable{0}},
+		Snd{Variable{1}},
 	}
 
 	for i, a := range samples {
@@ -486,6 +702,20 @@ func TestExprString(t *testing.T) {
 		{"app with lambda arg", App{Atom{"f"}, Lambda{Variable{0}}}, "f (λ. #0)"},
 		{"app with pi", App{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) (C -> D)"},
 		{"pi with app domain", Pi{App{Atom{"F"}, Atom{"A"}}, Atom{"B"}}, "F A -> B"},
+		{"sigma", Sigma{Atom{"A"}, Atom{"B"}}, "A × B"},
+		{"right-associative sigma", Sigma{Atom{"A"}, Sigma{Atom{"B"}, Atom{"C"}}}, "A × B × C"},
+		{"left-nested sigma", Sigma{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A × B) × C"},
+		{"sigma with pi first", Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, "(A -> B) × A"},
+		{"sigma with pi second", Sigma{Atom{"A"}, Pi{Atom{"B"}, Atom{"C"}}}, "A × (B -> C)"},
+		{"pi with sigma domain", Pi{Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, Atom{"B"}}, "(A -> B) × A -> B"},
+		{"app with sigma arg", App{Atom{"F"}, Sigma{Atom{"A"}, Atom{"B"}}}, "F (A × B)"},
+		{"absurd with sigma", Absurd{Sigma{Atom{"A"}, Atom{"B"}}}, "Absurd (A × B)"},
+		{"pair", Pair{Variable{0}, Variable{1}}, "(#0, #1)"},
+		{"nested pair", Pair{Variable{0}, Pair{Variable{1}, Variable{2}}}, "(#0, (#1, #2))"},
+		{"fst", Fst{Variable{0}}, "fst(#0)"},
+		{"snd", Snd{Variable{0}}, "snd(#0)"},
+		{"nested projections", Fst{Snd{Variable{0}}}, "fst(snd(#0))"},
+		{"modus ponens proof", Lambda{App{Fst{Variable{0}}, Snd{Variable{0}}}}, "λ. fst(#0) snd(#0)"},
 	}
 
 	for _, tt := range tests {
@@ -662,6 +892,166 @@ func TestErrors(t *testing.T) {
 		require.Equal(
 			t,
 			`checking "λ. #5" against "A -> A" (bound #0 : A): checking "#5" against "A": unbound variable #5 (context size: 1)`,
+			err.Error(),
+		)
+	})
+
+	t.Run("sigma with non-Universe first type", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("a", Atom{"A"})
+
+		_, err := Sigma{Atom{"a"}, Atom{"B"}}.InferType(ctx)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"a"}, mismatch.Expr)
+		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Atom{"A"}, mismatch.Got)
+		require.Equal(
+			t,
+			`verifying first type "a" : Universe in "a × B": type mismatch for "a": expected Universe, got A`,
+			err.Error(),
+		)
+	})
+
+	t.Run("sigma with non-Universe second type", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("b", Atom{"B"})
+
+		_, err := Sigma{Atom{"A"}, Atom{"b"}}.InferType(ctx)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"b"}, mismatch.Expr)
+		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Atom{"B"}, mismatch.Got)
+		require.Equal(
+			t,
+			`verifying second type "b" : Universe in "A × b": type mismatch for "b": expected Universe, got B`,
+			err.Error(),
+		)
+	})
+
+	t.Run("cannot infer pair", func(t *testing.T) {
+		expr := Pair{Atom{"a"}, Atom{"b"}}
+		_, err := expr.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+
+		var target CannotInferError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, `cannot infer type of "(a, b)": pairs require an expected Sigma type`, err.Error())
+	})
+
+	t.Run("expected Sigma type for pair", func(t *testing.T) {
+		expr := Pair{Atom{"a"}, Atom{"b"}}
+		err := expr.HasType(EmptyContext(), Atom{"A"})
+		require.ErrorIs(t, err, ErrNotSigmaType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target ExpectedSigmaTypeError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, Atom{"A"}, target.Got)
+		require.Equal(t, `expected Sigma type for "(a, b)", got A`, err.Error())
+	})
+
+	t.Run("pair with wrong first element type", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("b", Atom{"B"})
+
+		err := Pair{Atom{"b"}, Atom{"b"}}.HasType(ctx, Sigma{Atom{"A"}, Atom{"B"}})
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"b"}, mismatch.Expr)
+		require.Equal(t, Atom{"A"}, mismatch.Expected)
+		require.Equal(t, Atom{"B"}, mismatch.Got)
+		require.Equal(
+			t,
+			`checking "(b, b)" against "A × B" (first element): type mismatch for "b": expected A, got B`,
+			err.Error(),
+		)
+	})
+
+	t.Run("pair with wrong second element type", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Universe{}).
+			AddGlobal("B", Universe{}).
+			AddGlobal("a", Atom{"A"})
+
+		err := Pair{Atom{"a"}, Atom{"a"}}.HasType(ctx, Sigma{Atom{"A"}, Atom{"B"}})
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"a"}, mismatch.Expr)
+		require.Equal(t, Atom{"B"}, mismatch.Expected)
+		require.Equal(t, Atom{"A"}, mismatch.Got)
+		require.Equal(
+			t,
+			`checking "(a, a)" against "A × B" (second element): type mismatch for "a": expected B, got A`,
+			err.Error(),
+		)
+	})
+
+	t.Run("fst on non-Sigma type", func(t *testing.T) {
+		ctx := EmptyContext().AddGlobal("a", Atom{"A"})
+		expr := Fst{Atom{"a"}}
+
+		_, err := expr.InferType(ctx)
+		require.ErrorIs(t, err, ErrNotSigmaType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target InvalidProjectionError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, Atom{"a"}, target.Target)
+		require.Equal(t, Atom{"A"}, target.GotType)
+		require.Equal(t, `cannot project from "a" of non-Sigma type A in "fst(a)"`, err.Error())
+	})
+
+	t.Run("snd on non-Sigma type", func(t *testing.T) {
+		ctx := EmptyContext().AddGlobal("a", Atom{"A"})
+		expr := Snd{Atom{"a"}}
+
+		_, err := expr.InferType(ctx)
+		require.ErrorIs(t, err, ErrNotSigmaType)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var target InvalidProjectionError
+		require.ErrorAs(t, err, &target)
+		require.Equal(t, expr, target.Expr)
+		require.Equal(t, Atom{"a"}, target.Target)
+		require.Equal(t, Atom{"A"}, target.GotType)
+		require.Equal(t, `cannot project from "a" of non-Sigma type A in "snd(a)"`, err.Error())
+	})
+
+	t.Run("fst on uninferable pair", func(t *testing.T) {
+		_, err := Fst{Pair{Atom{"a"}, Atom{"b"}}}.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrCannotInfer)
+		require.Equal(
+			t,
+			`inferring pair "(a, b)" in "fst((a, b))": cannot infer type of "(a, b)": pairs require an expected Sigma type`,
+			err.Error(),
+		)
+	})
+
+	t.Run("snd on unbound variable", func(t *testing.T) {
+		_, err := Snd{Variable{0}}.InferType(EmptyContext())
+		require.ErrorIs(t, err, ErrUnboundVariable)
+		require.Equal(
+			t,
+			`inferring pair "#0" in "snd(#0)": unbound variable #0 (context size: 0)`,
 			err.Error(),
 		)
 	})

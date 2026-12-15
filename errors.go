@@ -11,6 +11,7 @@ var (
 	ErrUnboundVariable = errors.New("unbound variable")
 	ErrCannotInfer     = errors.New("cannot infer type")
 	ErrNotPiType       = errors.New("expected Pi type")
+	ErrNotSigmaType    = errors.New("expected Sigma type")
 )
 
 // UndefinedGlobalError is returned when an Atom refers to a global name not present in the Context.
@@ -98,6 +99,35 @@ func (e InvalidApplicationError) Error() string {
 
 func (e InvalidApplicationError) Unwrap() []error {
 	return []error{ErrNotPiType, ErrInvalidType}
+}
+
+// ExpectedSigmaTypeError is returned when a Pair is checked against a non-Sigma type.
+type ExpectedSigmaTypeError struct {
+	Expr Expr
+	Got  Expr
+}
+
+func (e ExpectedSigmaTypeError) Error() string {
+	return fmt.Sprintf("expected Sigma type for %q, got %v", e.Expr, e.Got)
+}
+
+func (e ExpectedSigmaTypeError) Unwrap() []error {
+	return []error{ErrNotSigmaType, ErrInvalidType}
+}
+
+// InvalidProjectionError is returned when projecting (fst/snd) from an expression whose type is not a Sigma type.
+type InvalidProjectionError struct {
+	Expr    Expr
+	Target  Expr
+	GotType Expr
+}
+
+func (e InvalidProjectionError) Error() string {
+	return fmt.Sprintf("cannot project from %q of non-Sigma type %v in %q", e.Target, e.GotType, e.Expr)
+}
+
+func (e InvalidProjectionError) Unwrap() []error {
+	return []error{ErrNotSigmaType, ErrInvalidType}
 }
 
 // TypeCheckError wraps an underlying error with the expression and checking step for debugging.
