@@ -38,6 +38,83 @@ func NewLexerFromString(s string) *Lexer {
 	return NewLexer(strings.NewReader(s))
 }
 
+// ReadNext returns the next token from the input stream.
+// At end of input, it returns Token{Type: TokenEOF} and a nil error.
+func (l *Lexer) ReadNext() (Token, error) {
+	if err := l.skipWhitespaceAndComments(); err != nil {
+		return Token{}, err
+	}
+
+	r, ok, err := l.nextRune()
+	if err != nil {
+		return Token{}, err
+	}
+	if !ok {
+		return Token{Type: TokenEOF, Line: l.line, Column: l.column + 1}, nil
+	}
+
+	startLine, startCol := l.line, l.column
+
+	switch r {
+	case ':':
+		return Token{Type: TokenColon, Literal: ":", Line: startLine, Column: startCol}, nil
+	case ';':
+		return Token{Type: TokenSemicolon, Literal: ";", Line: startLine, Column: startCol}, nil
+	case '.':
+		return Token{Type: TokenDot, Literal: ".", Line: startLine, Column: startCol}, nil
+	case ',':
+		return Token{Type: TokenComma, Literal: ",", Line: startLine, Column: startCol}, nil
+	case '(':
+		return Token{Type: TokenLParen, Literal: "(", Line: startLine, Column: startCol}, nil
+	case ')':
+		return Token{Type: TokenRParen, Literal: ")", Line: startLine, Column: startCol}, nil
+	case '=':
+		return Token{Type: TokenAssign, Literal: "=", Line: startLine, Column: startCol}, nil
+	case '+':
+		return Token{Type: TokenOr, Literal: "+", Line: startLine, Column: startCol}, nil
+	case '-':
+		return l.readTwoCharOp(r, '>', TokenArrow, "->", startLine, startCol)
+	case '&':
+		return l.readTwoCharOp(r, '&', TokenAnd, "&&", startLine, startCol)
+	case '|':
+		return l.readTwoCharOp(r, '|', TokenOr, "||", startLine, startCol)
+	}
+
+	if isIdentStart(r) {
+		lit, err := l.readIdentifier(r)
+		if err != nil {
+			return Token{}, err
+		}
+		return Token{
+			Type:    LookupIdent(lit),
+			Literal: lit,
+			Line:    startLine,
+			Column:  startCol,
+		}, nil
+	}
+
+	return Token{}, LexError{
+		Line:   startLine,
+		Column: startCol,
+		Rune:   r,
+	}
+}
+
+// TokenizeAll reads and returns all remaining tokens, ending with TokenEOF.
+func (l *Lexer) TokenizeAll() ([]Token, error) {
+	var tokens []Token
+	for {
+		tok, err := l.ReadNext()
+		if err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, tok)
+		if tok.Type == TokenEOF {
+			return tokens, nil
+		}
+	}
+}
+
 func (l *Lexer) peekRune() (rune, bool, error) {
 	if l.hasBuffered {
 		return l.buffered, true, nil
@@ -148,68 +225,6 @@ func (l *Lexer) readIdentifier(first rune) (string, error) {
 	return b.String(), nil
 }
 
-// ReadNext returns the next token from the input stream.
-// At end of input, it returns Token{Type: TokenEOF} and a nil error.
-func (l *Lexer) ReadNext() (Token, error) {
-	if err := l.skipWhitespaceAndComments(); err != nil {
-		return Token{}, err
-	}
-
-	r, ok, err := l.nextRune()
-	if err != nil {
-		return Token{}, err
-	}
-	if !ok {
-		return Token{Type: TokenEOF, Line: l.line, Column: l.column + 1}, nil
-	}
-
-	startLine, startCol := l.line, l.column
-
-	switch r {
-	case ':':
-		return Token{Type: TokenColon, Literal: ":", Line: startLine, Column: startCol}, nil
-	case ';':
-		return Token{Type: TokenSemicolon, Literal: ";", Line: startLine, Column: startCol}, nil
-	case '.':
-		return Token{Type: TokenDot, Literal: ".", Line: startLine, Column: startCol}, nil
-	case ',':
-		return Token{Type: TokenComma, Literal: ",", Line: startLine, Column: startCol}, nil
-	case '(':
-		return Token{Type: TokenLParen, Literal: "(", Line: startLine, Column: startCol}, nil
-	case ')':
-		return Token{Type: TokenRParen, Literal: ")", Line: startLine, Column: startCol}, nil
-	case '=':
-		return Token{Type: TokenAssign, Literal: "=", Line: startLine, Column: startCol}, nil
-	case '+':
-		return Token{Type: TokenOr, Literal: "+", Line: startLine, Column: startCol}, nil
-	case '-':
-		return l.readTwoCharOp(r, '>', TokenArrow, "->", startLine, startCol)
-	case '&':
-		return l.readTwoCharOp(r, '&', TokenAnd, "&&", startLine, startCol)
-	case '|':
-		return l.readTwoCharOp(r, '|', TokenOr, "||", startLine, startCol)
-	}
-
-	if isIdentStart(r) {
-		lit, err := l.readIdentifier(r)
-		if err != nil {
-			return Token{}, err
-		}
-		return Token{
-			Type:    LookupIdent(lit),
-			Literal: lit,
-			Line:    startLine,
-			Column:  startCol,
-		}, nil
-	}
-
-	return Token{}, LexError{
-		Line:   startLine,
-		Column: startCol,
-		Rune:   r,
-	}
-}
-
 func (l *Lexer) readTwoCharOp(first, expectedSecond rune, tokType TokenType, lit string, startLine, startCol int) (Token, error) {
 	next, ok, err := l.peekRune()
 	if err != nil {
@@ -227,21 +242,6 @@ func (l *Lexer) readTwoCharOp(first, expectedSecond rune, tokType TokenType, lit
 		return Token{}, err
 	}
 	return Token{Type: tokType, Literal: lit, Line: startLine, Column: startCol}, nil
-}
-
-// TokenizeAll reads and returns all remaining tokens, ending with TokenEOF.
-func (l *Lexer) TokenizeAll() ([]Token, error) {
-	var tokens []Token
-	for {
-		tok, err := l.ReadNext()
-		if err != nil {
-			return nil, err
-		}
-		tokens = append(tokens, tok)
-		if tok.Type == TokenEOF {
-			return tokens, nil
-		}
-	}
 }
 
 func isWhitespace(r rune) bool {
