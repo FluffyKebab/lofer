@@ -93,18 +93,18 @@ bad = socrates;
 		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
 
 		results := exec.ExecuteAll()
-		require.Len(t, results, 4)
+		require.Len(t, results, 3)
 		require.NoError(t, results[0].GetError())
 		require.NoError(t, results[1].GetError())
 
-		// `bad: socrates;` fails because socrates : entity, not Universe.
+		// `bad: socrates;` fails because socrates : entity, not Universe, and ExecuteAll stops here.
 		badDecl, ok := results[2].(TypeDeclResult)
 		require.True(t, ok)
 		require.ErrorIs(t, badDecl.GetError(), typechecker.ErrInvalidType)
 		require.Contains(t, badDecl.String(), "ERROR")
 
-		// Because `bad` was not added, `bad = socrates;` fails with ErrUndefinedGlobal.
-		badDef, ok := results[3].(ValueDefResult)
+		// Because `bad` was not added, stepping to `bad = socrates;` fails with ErrUndefinedGlobal.
+		badDef, ok := exec.ExecuteStatement().(ValueDefResult)
 		require.True(t, ok)
 		require.ErrorIs(t, badDef.GetError(), typechecker.ErrUndefinedGlobal)
 	})
