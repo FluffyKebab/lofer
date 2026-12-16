@@ -166,8 +166,3 @@ func (a App) String() string {
 func (a App) MapSubExprs(fn func(Expr) Expr) Expr {
 	return App{Fn: fn(a.Fn), Argument: fn(a.Argument)}
 }
-
-/*
-
-(lambda 0 0)
-*/
