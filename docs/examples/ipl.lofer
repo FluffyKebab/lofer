@@ -21,7 +21,7 @@
 //   name = expr;         provide a proof and check that it matches the declared type
 //
 // Functions and application:
-//   l.x(body)     lambda function taking an argument `x` and returning `body`
+//   l.x body      lambda function taking an argument `x` and returning `body`
 //   f x           apply function `f` to `x` (`f x y` means `(f x) y`)
 //   p -> q -> r   right-associative: means `p -> (q -> r)` (multi-argument function by curing)
 //
@@ -40,42 +40,40 @@ axiom v: Type;
 // --- Implication (->) ---
 
 // Introduction: prove p -> p by returning the assumed proof of p.
-// Lambdas are written l.<var>(<body>).
+// Lambdas are written l.<var> <body>.
 
 theorem imp_intro: p -> p;
-imp_intro = l.vp(vp);
+imp_intro = l.vp vp;
 
 // Elimination: apply a function (p -> q) to a proof of p.
 theorem imp_elim: (p -> q) -> p -> q;
-imp_elim = l.p_to_q (l.vp (p_to_q vp));
+imp_elim = l.p_to_q l.vp p_to_q vp;
 
 // --- Conjunction (&&) ---
 
 // Introduction: combine a proof of p and a proof of q into a pair (x, y).
 theorem and_intro: p -> q -> p && q;
-and_intro = l.vp(l.vq((vp, vq)));
+and_intro = l.vp l.vq (vp, vq);
 
 // Elimination: extract the first or second element of a pair with fst / snd.
 theorem and_elim_left: p && q -> p;
-and_elim_left = l.pq(fst pq);
+and_elim_left = l.pq fst pq;
 
 theorem and_elim_right: p && q -> q;
-and_elim_right = l.pq(snd pq);
+and_elim_right = l.pq snd pq;
 
 // --- Disjunction (||) ---
 
 // Introduction: wrap a proof of p or q with inl (left) or inr (right).
 theorem or_intro_left: p -> p || q;
-or_intro_left = l.vp(inl vp);
+or_intro_left = l.vp inl vp;
 
 theorem or_intro_right: q -> p || q;
-or_intro_right = l.vq(inr vq);
+or_intro_right = l.vq inr vq;
 
 // Elimination: handle both cases of p || q with case(value, left_fn, right_fn).
 theorem or_elim: (p -> r) -> (q -> r) -> p || q -> r;
-or_elim = l.pr(l.qr(l.pq(
-    case(pq, pr, qr)
-)));
+or_elim = l.pr l.qr l.pq case(pq, pr, qr);
 
 // --- False and Negation (p -> False) ---
 
@@ -83,16 +81,16 @@ or_elim = l.pr(l.qr(l.pq(
 
 // Elimination: from a proof of False, `absurd` proves any type.
 theorem false_elim: False -> p;
-false_elim = l.bot(absurd bot);
+false_elim = l.bot absurd bot;
 
 // Negation ¬p is written `p -> False` (assuming p leads to a contradiction).
 // Elimination (principle of explosion): p and ¬p together prove anything.
 theorem not_elim: p -> (p -> False) -> q;
-not_elim = l.vp(l.np(absurd (np vp)));
+not_elim = l.vp l.np absurd (np vp);
 
 // Double negation introduction: from p, show that assuming ¬p gives False.
 theorem double_neg_intro: p -> ((p -> False) -> False);
-double_neg_intro = l.vp(l.np(np vp));
+double_neg_intro = l.vp l.np np vp;
 
 // --- Worked Example ---
 //
@@ -109,16 +107,15 @@ theorem conclusion: p -> v;
 
 conclusion =
     // Assume p (bound as vp); goal is now v.
-    l.vp(
+    l.vp
         // Split on p3 : t || v and produce v in both branches.
         case(
             p3,
 
             // Branch 1 (vt : t): derive r from p1 (inl vp), then False via p2, then v via absurd.
-            l.vt(absurd ((p2 fst (p1 inl vp)) vt)),
+            l.vt absurd ((p2 fst (p1 inl vp)) vt),
 
             // Branch 2 (vv : v): we already have v.
-            l.vv(vv)
-        )
-    );
+            l.vv vv
+        );
 

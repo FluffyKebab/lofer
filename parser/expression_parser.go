@@ -265,7 +265,7 @@ func (p *expressionParser) parseParenOrPair(vt *variableTracker) (typechecker.Ex
 	return first, nil
 }
 
-// parseLambda parses `l.<ident>(<body>)`.
+// parseLambda parses `l.<ident> <body>`.
 func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, error) {
 	p.next() // consume 'l'
 
@@ -276,18 +276,12 @@ func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, e
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.expect(lexer.TokenLParen); err != nil {
-		return nil, err
-	}
 
 	vt.bindVariable(nameTok.Literal)
 	defer vt.unbindVariable()
 
 	body, err := p.parseExpr(vt)
 	if err != nil {
-		return nil, err
-	}
-	if _, err := p.expect(lexer.TokenRParen); err != nil {
 		return nil, err
 	}
 

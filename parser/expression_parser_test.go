@@ -73,12 +73,13 @@ func TestExpressionParserConstructs(t *testing.T) {
 			"absurd (f x)",
 			typechecker.Absurd{Proof: typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: typechecker.Atom{Name: "x"}}},
 		},
-		{"lambda identity", "l.x(x)", typechecker.Lambda{Body: v0}},
-		{"lambda K combinator", "l.x(l.y(x))", typechecker.Lambda{Body: typechecker.Lambda{Body: v1}}},
-		{"lambda K* combinator", "l.x(l.y(y))", typechecker.Lambda{Body: typechecker.Lambda{Body: v0}}},
+		{"lambda identity", "l.x x", typechecker.Lambda{Body: v0}},
+		{"lambda identity with parenthesized body", "l.x(x)", typechecker.Lambda{Body: v0}},
+		{"lambda K combinator", "l.x l.y x", typechecker.Lambda{Body: typechecker.Lambda{Body: v1}}},
+		{"lambda K* combinator", "l.x l.y y", typechecker.Lambda{Body: typechecker.Lambda{Body: v0}}},
 		{
 			"lambda S combinator",
-			"l.f(l.g(l.x((f x) (g x))))",
+			"l.f l.g l.x (f x) (g x)",
 			typechecker.Lambda{Body: typechecker.Lambda{Body: typechecker.Lambda{Body: typechecker.App{
 				Fn:       typechecker.App{Fn: v2, Argument: v0},
 				Argument: typechecker.App{Fn: v1, Argument: v0},
@@ -86,7 +87,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 		},
 		{
 			"modus ponens with parens",
-			"l.and((fst and) (snd and))",
+			"l.and (fst and) (snd and)",
 			typechecker.Lambda{Body: typechecker.App{
 				Fn:       typechecker.Fst{Pair: v0},
 				Argument: typechecker.Snd{Pair: v0},
@@ -94,11 +95,29 @@ func TestExpressionParserConstructs(t *testing.T) {
 		},
 		{
 			"modus ponens without parens around fst/snd",
-			"l.and(fst and snd and)",
+			"l.and fst and snd and",
 			typechecker.Lambda{Body: typechecker.App{
 				Fn:       typechecker.Fst{Pair: v0},
 				Argument: typechecker.Snd{Pair: v0},
 			}},
+		},
+		{
+			"parenthesized lambda applied to argument",
+			"(l.x x) A",
+			typechecker.App{Fn: typechecker.Lambda{Body: v0}, Argument: A},
+		},
+		{
+			"lambda as function argument",
+			"f l.x x",
+			typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: typechecker.Lambda{Body: v0}},
+		},
+		{
+			"lambdas inside pair",
+			"(l.x x, l.y y)",
+			typechecker.Pair{
+				First:  typechecker.Lambda{Body: v0},
+				Second: typechecker.Lambda{Body: v0},
+			},
 		},
 		{
 			"dependent Pi with All shifts RHS of ->",
@@ -157,7 +176,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 		},
 		{
 			"case expression",
-			"l.s(case(s, l.a(inr a), l.b(inl b)))",
+			"l.s case(s, l.a inr a, l.b inl b)",
 			typechecker.Lambda{Body: typechecker.Case{
 				Scrutinee:   v0,
 				LeftBranch:  typechecker.Lambda{Body: typechecker.Inr{Value: v0}},
@@ -166,7 +185,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 		},
 		{
 			"shadowing inside nested lambda",
-			"l.x(l.x(x))",
+			"l.x l.x x",
 			typechecker.Lambda{Body: typechecker.Lambda{Body: v0}},
 		},
 		{
@@ -240,9 +259,9 @@ func TestExpressionParserErrors(t *testing.T) {
 		{"leading arrow", "-> A"},
 		{"pair missing second element", "(A,)"},
 		{"pair missing closing paren", "(A, B"},
-		{"lambda missing dot", "l x(x)"},
+		{"lambda missing dot", "l x x"},
 		{"lambda missing ident", "l.(x)"},
-		{"lambda missing lparen", "l.x x"},
+		{"lambda missing body", "l.x"},
 		{"lambda missing rparen", "l.x(x"},
 		{"pi missing dot", "All x: D(P x)"},
 		{"pi missing ident", "All.: D(P x)"},
