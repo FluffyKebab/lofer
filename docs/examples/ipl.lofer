@@ -1,0 +1,123 @@
+// Intuitionistic Propositional Logic (IPL) in Lofer
+//
+// To run this file: go run ./cmd/lofer run -v docs/examples/ipl.lofer
+//
+// Lofer is based on the Curry-Howard correspondence:
+//   - Propositions are types.
+//   - Proofs are values (programs) of those types.
+//   - Checking a proof is the same as type-checking a value.
+//
+// Connectives map directly to simple data and function types:
+//   p -> q   implication   = function from a proof of p to a proof of q
+//   p && q   conjunction   = pair containing both a proof of p and a proof of q
+//   p || q   disjunction   = tagged choice containing either a proof of p or q
+//   False    contradiction = the empty type with no values (negation ¬p is p -> False)
+//
+// --- Language Basics ---
+//
+// Statements end with `;`
+//   name: expr;   declare a name and its type. This can define a proposition, premise, or theorem
+//   name = expr;  provide a proof and check that it matches the declared type
+//
+// Functions and application:
+//   l.x(body)     lambda function taking an argument `x` and returning `body`
+//   f x           apply function `f` to `x` (`f x y` means `(f x) y`)
+//   p -> q -> r   right-associative: means `p -> (q -> r)` (multi-argument function by curing)
+//
+// Precedence (tightest to loosest): application (`f x`) > `&&` > `||` > `->`.
+
+// By the correspondence, atomic propositions are types:
+p: Type;
+q: Type;
+r: Type;
+s: Type;
+t: Type;
+v: Type;
+
+// Lofer supports all basic rules of inference for IPL:
+
+// --- Implication (->) ---
+
+// Introduction: prove p -> p by returning the assumed proof of p.
+// Lambdas are written l.<var>(<body>).
+
+imp_intro: p -> p;
+imp_intro = l.vp(vp);
+
+// Elimination: apply a function (p -> q) to a proof of p.
+imp_elim: (p -> q) -> p -> q;
+imp_elim = l.p_to_q (l.vp (p_to_q vp));
+
+// --- Conjunction (&&) ---
+
+// Introduction: combine a proof of p and a proof of q into a pair (x, y).
+and_intro: p -> q -> p && q;
+and_intro = l.vp(l.vq((vp, vq)));
+
+// Elimination: extract the first or second element of a pair with fst / snd.
+and_elim_left: p && q -> p;
+and_elim_left = l.pq(fst pq);
+
+and_elim_right: p && q -> q;
+and_elim_right = l.pq(snd pq);
+
+// --- Disjunction (||) ---
+
+// Introduction: wrap a proof of p or q with inl (left) or inr (right).
+or_intro_left: p -> p || q;
+or_intro_left = l.vp(inl vp);
+
+or_intro_right: q -> p || q;
+or_intro_right = l.vq(inr vq);
+
+// Elimination: handle both cases of p || q with case(value, left_fn, right_fn).
+or_elim: (p -> r) -> (q -> r) -> p || q -> r;
+or_elim = l.pr(l.qr(l.pq(
+    case(pq, pr, qr)
+)));
+
+// --- False and Negation (p -> False) ---
+
+// False has no introduction rule (nothing can construct False from nothing).
+
+// Elimination: from a proof of False, `absurd` proves any type.
+false_elim: False -> p;
+false_elim = l.bot(absurd bot);
+
+// Negation ¬p is written `p -> False` (assuming p leads to a contradiction).
+// Elimination (principle of explosion): p and ¬p together prove anything.
+not_elim: p -> (p -> False) -> q;
+not_elim = l.vp(l.np(absurd (np vp)));
+
+// Double negation introduction: from p, show that assuming ¬p gives False.
+double_neg_intro: p -> ((p -> False) -> False);
+double_neg_intro = l.vp(l.np(np vp));
+
+// --- Worked Example ---
+//
+// Premises:
+//   1. (p || q) -> (r && s)
+//   2. r -> ¬t
+//   3. t || v
+// Conclusion: p -> v
+
+p1: (p || q) -> (r && s);
+p2: r -> (t -> False);
+p3: t || v;
+conclusion: p -> v;
+
+conclusion =
+    // Assume p (bound as vp); goal is now v.
+    l.vp(
+        // Split on p3 : t || v and produce v in both branches.
+        case(
+            p3,
+
+            // Branch 1 (vt : t): derive r from p1 (inl vp), then False via p2, then v via absurd.
+            l.vt(absurd ((p2 fst (p1 inl vp)) vt)),
+
+            // Branch 2 (vv : v): we already have v.
+            l.vv(vv)
+        )
+    );
+
