@@ -8,22 +8,22 @@ type Sum struct {
 }
 
 func (s Sum) InferType(ctx *Context) (Expr, error) {
-	if err := s.Left.HasType(ctx, Universe{}); err != nil {
+	if err := s.Left.HasType(ctx, Type{}); err != nil {
 		return nil, TypeCheckError{
 			Expr:   s,
-			Detail: fmt.Sprintf("verifying left type %q : Universe", s.Left),
+			Detail: fmt.Sprintf("verifying left type %q : Type", s.Left),
 			Err:    err,
 		}
 	}
-	if err := s.Right.HasType(ctx, Universe{}); err != nil {
+	if err := s.Right.HasType(ctx, Type{}); err != nil {
 		return nil, TypeCheckError{
 			Expr:   s,
-			Detail: fmt.Sprintf("verifying right type %q : Universe", s.Right),
+			Detail: fmt.Sprintf("verifying right type %q : Type", s.Right),
 			Err:    err,
 		}
 	}
 
-	return Universe{}, nil
+	return Type{}, nil
 }
 
 func (s Sum) HasType(ctx *Context, expected Expr) error {
@@ -41,18 +41,26 @@ func (s Sum) Equals(other Expr) bool {
 
 func (s Sum) String() string {
 	left := fmt.Sprint(s.Left)
-	switch s.Left.(type) {
-	case Pi, Lambda, Sum:
+	switch l := s.Left.(type) {
+	case Pi:
+		if !l.isDependent() {
+			left = "(" + left + ")"
+		}
+	case Lambda, Sum:
 		left = "(" + left + ")"
 	}
 
 	right := fmt.Sprint(s.Right)
-	switch s.Right.(type) {
-	case Pi, Lambda:
+	switch r := s.Right.(type) {
+	case Pi:
+		if !r.isDependent() {
+			right = "(" + right + ")"
+		}
+	case Lambda:
 		right = "(" + right + ")"
 	}
 
-	return left + " + " + right
+	return left + " || " + right
 }
 
 func (s Sum) MapSubExprs(fn func(Expr) Expr) Expr {
@@ -66,7 +74,7 @@ type Inr struct {
 func (i Inr) InferType(ctx *Context) (Expr, error) {
 	return nil, CannotInferError{
 		Expr:   i,
-		Reason: "Inr requires an expected Sum type",
+		Reason: "inr requires an expected Sum type",
 	}
 }
 
@@ -116,7 +124,7 @@ type Inl struct {
 func (i Inl) InferType(ctx *Context) (Expr, error) {
 	return nil, CannotInferError{
 		Expr:   i,
-		Reason: "Inl requires an expected Sum type",
+		Reason: "inl requires an expected Sum type",
 	}
 }
 

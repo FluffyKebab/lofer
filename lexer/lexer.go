@@ -70,8 +70,6 @@ func (l *Lexer) ReadNext() (Token, error) {
 		return Token{Type: TokenRParen, Literal: ")", Line: startLine, Column: startCol}, nil
 	case '=':
 		return Token{Type: TokenAssign, Literal: "=", Line: startLine, Column: startCol}, nil
-	case '+':
-		return Token{Type: TokenOr, Literal: "+", Line: startLine, Column: startCol}, nil
 	case '-':
 		return l.readTwoCharOp(r, '>', TokenArrow, "->", startLine, startCol)
 	case '&':

@@ -34,12 +34,12 @@ func TestValidFOLProofs(t *testing.T) {
 
 	baseCtx := func() *Context {
 		return EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("D", Universe{}).
-			AddGlobal("P", Pi{D, Universe{}}).
-			AddGlobal("Q", Pi{D, Universe{}}).
-			AddGlobal("S", Pi{D, Universe{}}).
-			AddGlobal("R", Pi{D, Pi{D, Universe{}}}).
+			AddGlobal("A", Type{}).
+			AddGlobal("D", Type{}).
+			AddGlobal("P", Pi{D, Type{}}).
+			AddGlobal("Q", Pi{D, Type{}}).
+			AddGlobal("S", Pi{D, Type{}}).
+			AddGlobal("R", Pi{D, Pi{D, Type{}}}).
 			AddGlobal("c", D).
 			AddGlobal("pc", App{P, c}).
 			AddGlobal("allPQ", allPQ)
@@ -53,17 +53,17 @@ func TestValidFOLProofs(t *testing.T) {
 		{
 			name:    "dependent Pi formation: ∀x:D. P(x) -> Q(x) : Universe",
 			proof:   allPQ,
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "dependent Sigma formation: ∃x:D. P(x) : Universe",
 			proof:   exists(D, App{P, v0}),
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "nested dependent formation: ∀x:D. ∃y:D. R(x, y) : Universe",
 			proof:   forall(D, exists(D, App{App{R, v1}, v0})),
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "Socrates syllogism (from globals): allPQ c pc : Q(c)",
@@ -205,10 +205,10 @@ func TestInvalidFOLProofs(t *testing.T) {
 
 	baseCtx := func() *Context {
 		return EmptyContext().
-			AddGlobal("D", Universe{}).
-			AddGlobal("P", Pi{D, Universe{}}).
-			AddGlobal("Q", Pi{D, Universe{}}).
-			AddGlobal("R", Pi{D, Pi{D, Universe{}}}).
+			AddGlobal("D", Type{}).
+			AddGlobal("P", Pi{D, Type{}}).
+			AddGlobal("Q", Pi{D, Type{}}).
+			AddGlobal("R", Pi{D, Pi{D, Type{}}}).
 			AddGlobal("c", D).
 			AddGlobal("d", D).
 			AddGlobal("pc", App{P, c}).
@@ -260,13 +260,13 @@ func TestInvalidFOLProofs(t *testing.T) {
 		{
 			name:    "dependent Pi with unbound variable in codomain",
 			proof:   forall(D, App{P, v1}),
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrUnboundVariable,
 		},
 		{
 			name:    "dependent Sigma with unbound variable in second type",
 			proof:   exists(D, App{P, v1}),
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrUnboundVariable,
 		},
 	}
@@ -289,9 +289,9 @@ func TestValidIPLProofs(t *testing.T) {
 
 	baseCtx := func() *Context {
 		return EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
-			AddGlobal("C", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
+			AddGlobal("C", Type{}).
 			AddGlobal("a", A).
 			AddGlobal("b", B).
 			AddGlobal("f", Pi{A, B}).
@@ -434,23 +434,23 @@ func TestValidIPLProofs(t *testing.T) {
 		},
 		{
 			name:    "universe has type Universe",
-			proof:   Universe{},
-			theorem: Universe{},
+			proof:   Type{},
+			theorem: Type{},
 		},
 		{
 			name:    "false has type Universe",
 			proof:   False{},
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "type atom has type Universe",
 			proof:   A,
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "pi type has type Universe",
 			proof:   Pi{A, Pi{B, C}},
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "ex falso quodlibet: False -> A",
@@ -500,12 +500,12 @@ func TestValidIPLProofs(t *testing.T) {
 		{
 			name:    "sigma formation: A × B : Universe",
 			proof:   Sigma{A, B},
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "nested sigma formation: (A × B) × C : Universe",
 			proof:   Sigma{Sigma{A, B}, C},
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "conjunction introduction: A -> B -> A × B",
@@ -615,7 +615,7 @@ func TestValidIPLProofs(t *testing.T) {
 		{
 			name:    "sum formation: A + B : Universe",
 			proof:   Sum{A, B},
-			theorem: Universe{},
+			theorem: Type{},
 		},
 		{
 			name:    "disjunction introduction left: A -> A + B",
@@ -715,9 +715,9 @@ func TestInvalidIPLProofs(t *testing.T) {
 
 	baseCtx := func() *Context {
 		return EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
-			AddGlobal("C", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
+			AddGlobal("C", Type{}).
 			AddGlobal("a", A).
 			AddGlobal("b", B).
 			AddGlobal("f", Pi{A, B}).
@@ -909,13 +909,13 @@ func TestInvalidIPLProofs(t *testing.T) {
 		{
 			name:    "sigma with non-Universe first type",
 			proof:   Sigma{Atom{"a"}, B},
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrInvalidType,
 		},
 		{
 			name:    "sigma with non-Universe second type",
 			proof:   Sigma{A, Atom{"b"}},
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrInvalidType,
 		},
 		{
@@ -993,13 +993,13 @@ func TestInvalidIPLProofs(t *testing.T) {
 		{
 			name:    "sum with non-Universe left type",
 			proof:   Sum{Atom{"a"}, B},
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrInvalidType,
 		},
 		{
 			name:    "sum with non-Universe right type",
 			proof:   Sum{A, Atom{"b"}},
-			theorem: Universe{},
+			theorem: Type{},
 			wantErr: ErrInvalidType,
 		},
 	}
@@ -1019,9 +1019,9 @@ func TestInferType(t *testing.T) {
 	C := Atom{"C"}
 
 	ctx := EmptyContext().
-		AddGlobal("A", Universe{}).
-		AddGlobal("B", Universe{}).
-		AddGlobal("C", Universe{}).
+		AddGlobal("A", Type{}).
+		AddGlobal("B", Type{}).
+		AddGlobal("C", Type{}).
 		AddGlobal("a", A).
 		AddGlobal("b", B).
 		AddGlobal("f", Pi{A, B}).
@@ -1038,12 +1038,12 @@ func TestInferType(t *testing.T) {
 		expr Expr
 		want Expr
 	}{
-		{"universe", Universe{}, Universe{}},
-		{"false", False{}, Universe{}},
-		{"pi", Pi{A, B}, Universe{}},
-		{"sigma", Sigma{A, B}, Universe{}},
-		{"sum", Sum{A, B}, Universe{}},
-		{"type global", A, Universe{}},
+		{"universe", Type{}, Type{}},
+		{"false", False{}, Type{}},
+		{"pi", Pi{A, B}, Type{}},
+		{"sigma", Sigma{A, B}, Type{}},
+		{"sum", Sum{A, B}, Type{}},
+		{"type global", A, Type{}},
 		{"value global", Atom{"a"}, A},
 		{"bound variable 0 (sigma)", Variable{0}, Sigma{A, B}},
 		{"bound variable 1", Variable{1}, Pi{A, B}},
@@ -1071,7 +1071,7 @@ func TestInferType(t *testing.T) {
 
 func TestExprEquals(t *testing.T) {
 	samples := []Expr{
-		Universe{},
+		Type{},
 		False{},
 		Absurd{Variable{0}},
 		Absurd{Variable{1}},
@@ -1120,7 +1120,7 @@ func TestExprString(t *testing.T) {
 		expr Expr
 		want string
 	}{
-		{"universe", Universe{}, "Universe"},
+		{"type", Type{}, "Type"},
 		{"atom", Atom{"A"}, "A"},
 		{"false", False{}, "False"},
 		{"absurd", Absurd{Variable{0}}, "Absurd #0"},
@@ -1128,43 +1128,74 @@ func TestExprString(t *testing.T) {
 		{"nested absurd", Absurd{Absurd{Variable{0}}}, "Absurd (Absurd #0)"},
 		{"app with absurd arg", App{Atom{"f"}, Absurd{Variable{0}}}, "f (Absurd #0)"},
 		{"variable", Variable{0}, "#0"},
-		{"lambda", Lambda{Variable{0}}, "λ. #0"},
-		{"double negation proof", Lambda{Lambda{App{Variable{1}, Variable{0}}}}, "λ. λ. #1 #0"},
+		{"lambda", Lambda{Variable{0}}, "l. #0"},
+		{"double negation proof", Lambda{Lambda{App{Variable{1}, Variable{0}}}}, "l. l. #1 #0"},
 		{"double negation theorem", Pi{Atom{"A"}, Pi{Pi{Atom{"A"}, False{}}, False{}}}, "A -> (A -> False) -> False"},
 		{"right-associative pi", Pi{Atom{"A"}, Pi{Atom{"B"}, Atom{"C"}}}, "A -> B -> C"},
 		{"left-nested pi", Pi{Pi{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A -> B) -> C"},
 		{"left-associative app", App{App{Atom{"f"}, Atom{"x"}}, Atom{"y"}}, "f x y"},
 		{"right-nested app", App{Atom{"f"}, App{Atom{"x"}, Atom{"y"}}}, "f (x y)"},
-		{"app of lambda", App{Lambda{Variable{0}}, Atom{"x"}}, "(λ. #0) x"},
-		{"app with lambda arg", App{Atom{"f"}, Lambda{Variable{0}}}, "f (λ. #0)"},
+		{"app of lambda", App{Lambda{Variable{0}}, Atom{"x"}}, "(l. #0) x"},
+		{"app with lambda arg", App{Atom{"f"}, Lambda{Variable{0}}}, "f (l. #0)"},
 		{"app with pi", App{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) (C -> D)"},
 		{"pi with app domain", Pi{App{Atom{"F"}, Atom{"A"}}, Atom{"B"}}, "F A -> B"},
-		{"sigma", Sigma{Atom{"A"}, Atom{"B"}}, "A × B"},
-		{"right-associative sigma", Sigma{Atom{"A"}, Sigma{Atom{"B"}, Atom{"C"}}}, "A × B × C"},
-		{"left-nested sigma", Sigma{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A × B) × C"},
-		{"sigma with pi first", Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, "(A -> B) × A"},
-		{"sigma with pi second", Sigma{Atom{"A"}, Pi{Atom{"B"}, Atom{"C"}}}, "A × (B -> C)"},
-		{"pi with sigma domain", Pi{Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, Atom{"B"}}, "(A -> B) × A -> B"},
-		{"app with sigma arg", App{Atom{"F"}, Sigma{Atom{"A"}, Atom{"B"}}}, "F (A × B)"},
-		{"absurd with sigma", Absurd{Sigma{Atom{"A"}, Atom{"B"}}}, "Absurd (A × B)"},
+		{"sigma", Sigma{Atom{"A"}, Atom{"B"}}, "A && B"},
+		{"right-associative sigma", Sigma{Atom{"A"}, Sigma{Atom{"B"}, Atom{"C"}}}, "A && B && C"},
+		{"left-nested sigma", Sigma{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A && B) && C"},
+		{"sigma with pi first", Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, "(A -> B) && A"},
+		{"sigma with pi second", Sigma{Atom{"A"}, Pi{Atom{"B"}, Atom{"C"}}}, "A && (B -> C)"},
+		{"pi with sigma domain", Pi{Sigma{Pi{Atom{"A"}, Atom{"B"}}, Atom{"A"}}, Atom{"B"}}, "(A -> B) && A -> B"},
+		{"app with sigma arg", App{Atom{"F"}, Sigma{Atom{"A"}, Atom{"B"}}}, "F (A && B)"},
+		{"absurd with sigma", Absurd{Sigma{Atom{"A"}, Atom{"B"}}}, "Absurd (A && B)"},
 		{"pair", Pair{Variable{0}, Variable{1}}, "(#0, #1)"},
 		{"nested pair", Pair{Variable{0}, Pair{Variable{1}, Variable{2}}}, "(#0, (#1, #2))"},
 		{"fst", Fst{Variable{0}}, "fst(#0)"},
 		{"snd", Snd{Variable{0}}, "snd(#0)"},
 		{"nested projections", Fst{Snd{Variable{0}}}, "fst(snd(#0))"},
-		{"modus ponens proof", Lambda{App{Fst{Variable{0}}, Snd{Variable{0}}}}, "λ. fst(#0) snd(#0)"},
-		{"sum", Sum{Atom{"A"}, Atom{"B"}}, "A + B"},
-		{"right-associative sum", Sum{Atom{"A"}, Sum{Atom{"B"}, Atom{"C"}}}, "A + B + C"},
-		{"left-nested sum", Sum{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A + B) + C"},
-		{"sum with pi", Sum{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) + (C -> D)"},
-		{"sum with sigma", Sum{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A × B + C"},
-		{"sigma with sum", Sigma{Sum{Atom{"A"}, Atom{"B"}}, Sum{Atom{"C"}, Atom{"D"}}}, "(A + B) × (C + D)"},
-		{"pi with sum domain", Pi{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A + B -> C"},
-		{"app with sum arg", App{Atom{"F"}, Sum{Atom{"A"}, Atom{"B"}}}, "F (A + B)"},
-		{"absurd with sum", Absurd{Sum{Atom{"A"}, Atom{"B"}}}, "Absurd (A + B)"},
+		{"modus ponens proof", Lambda{App{Fst{Variable{0}}, Snd{Variable{0}}}}, "l. fst(#0) snd(#0)"},
+		{"sum", Sum{Atom{"A"}, Atom{"B"}}, "A || B"},
+		{"right-associative sum", Sum{Atom{"A"}, Sum{Atom{"B"}, Atom{"C"}}}, "A || B || C"},
+		{"left-nested sum", Sum{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "(A || B) || C"},
+		{"sum with pi", Sum{Pi{Atom{"A"}, Atom{"B"}}, Pi{Atom{"C"}, Atom{"D"}}}, "(A -> B) || (C -> D)"},
+		{"sum with sigma", Sum{Sigma{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A && B || C"},
+		{"sigma with sum", Sigma{Sum{Atom{"A"}, Atom{"B"}}, Sum{Atom{"C"}, Atom{"D"}}}, "(A || B) && (C || D)"},
+		{"pi with sum domain", Pi{Sum{Atom{"A"}, Atom{"B"}}, Atom{"C"}}, "A || B -> C"},
+		{"app with sum arg", App{Atom{"F"}, Sum{Atom{"A"}, Atom{"B"}}}, "F (A || B)"},
+		{"absurd with sum", Absurd{Sum{Atom{"A"}, Atom{"B"}}}, "Absurd (A || B)"},
 		{"inl", Inl{Variable{0}}, "inl(#0)"},
 		{"inr", Inr{Variable{0}}, "inr(#0)"},
-		{"case", Case{Variable{0}, Lambda{Inr{Variable{1}}}, Lambda{Inl{Variable{1}}}}, "case(#0, λ. inr(#1), λ. inl(#1))"},
+		{"case", Case{Variable{0}, Lambda{Inr{Variable{1}}}, Lambda{Inl{Variable{1}}}}, "case(#0, l. inr(#1), l. inl(#1))"},
+		{"dependent pi", Pi{Atom{"D"}, App{Atom{"P"}, Variable{0}}}, "Pi: D(P #0)"},
+		{"dependent pi with compound domain", Pi{Pi{Atom{"A"}, Atom{"B"}}, App{Variable{0}, Atom{"a"}}}, "Pi: (A -> B)(#0 a)"},
+		{
+			"dependent pi with non-dependent arrow inside unshifts RHS",
+			Pi{Atom{"entity"}, Pi{App{Atom{"human"}, Variable{0}}, App{Atom{"mortal"}, Variable{1}}}},
+			"Pi: entity(human #0 -> mortal #0)",
+		},
+		{
+			"dependent pi with chained non-dependent arrows unshifts RHS",
+			Pi{Atom{"D"}, Pi{App{Atom{"P"}, Variable{0}}, Pi{App{Atom{"Q"}, Variable{1}}, App{Atom{"S"}, Variable{2}}}}},
+			"Pi: D(P #0 -> Q #0 -> S #0)",
+		},
+		{"dependent sigma", Sigma{Atom{"D"}, App{Atom{"P"}, Variable{0}}}, "Sigma: D(P #0)"},
+		{
+			"dependent sigma with non-dependent and inside unshifts RHS",
+			Sigma{Atom{"entity"}, Sigma{App{Atom{"human"}, Variable{0}}, App{Atom{"mortal"}, Variable{1}}}},
+			"Sigma: entity(human #0 && mortal #0)",
+		},
+		{
+			"nested dependent pi and sigma",
+			Pi{Atom{"D"}, Sigma{Atom{"D"}, App{App{Atom{"R"}, Variable{1}}, Variable{0}}}},
+			"Pi: D(Sigma: D(R #1 #0))",
+		},
+		{
+			"non-dependent arrow between dependent quantifiers",
+			Pi{
+				Sigma{Atom{"D"}, Pi{Atom{"D"}, App{App{Atom{"R"}, Variable{1}}, Variable{0}}}},
+				Pi{Atom{"D"}, Sigma{Atom{"D"}, App{App{Atom{"R"}, Variable{0}}, Variable{1}}}},
+			},
+			"Sigma: D(Pi: D(R #1 #0)) -> Pi: D(Sigma: D(R #0 #1))",
+		},
 	}
 
 	for _, tt := range tests {
@@ -1206,7 +1237,7 @@ func TestErrors(t *testing.T) {
 		var target CannotInferError
 		require.ErrorAs(t, err, &target)
 		require.Equal(t, Lambda{Variable{0}}, target.Expr)
-		require.Equal(t, `cannot infer type of "λ. #0": lambdas require an expected Pi type`, err.Error())
+		require.Equal(t, `cannot infer type of "l. #0": lambdas require an expected Pi type`, err.Error())
 	})
 
 	t.Run("cannot infer absurd", func(t *testing.T) {
@@ -1222,7 +1253,7 @@ func TestErrors(t *testing.T) {
 
 	t.Run("absurd with non-Universe target", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
+			AddGlobal("A", Type{}).
 			AddGlobal("a", Atom{"A"}).
 			AddGlobal("bot", False{})
 
@@ -1232,19 +1263,19 @@ func TestErrors(t *testing.T) {
 		var mismatch TypeMismatchError
 		require.ErrorAs(t, err, &mismatch)
 		require.Equal(t, Atom{"a"}, mismatch.Expr)
-		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Type{}, mismatch.Expected)
 		require.Equal(t, Atom{"A"}, mismatch.Got)
 		require.Equal(
 			t,
-			`checking "Absurd bot" against "a" (verifying target "a" : Universe): type mismatch for "a": expected Universe, got A`,
+			`checking "Absurd bot" against "a" (verifying target "a" : Type): type mismatch for "a": expected Type, got A`,
 			err.Error(),
 		)
 	})
 
 	t.Run("absurd with non-False proof", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
 			AddGlobal("a", Atom{"A"})
 
 		err := Absurd{Atom{"a"}}.HasType(ctx, Atom{"B"})
@@ -1270,8 +1301,8 @@ func TestErrors(t *testing.T) {
 		require.ErrorAs(t, err, &target)
 		require.Equal(t, False{}, target.Expr)
 		require.Equal(t, False{}, target.Expected)
-		require.Equal(t, Universe{}, target.Got)
-		require.Equal(t, `type mismatch for "False": expected False, got Universe`, err.Error())
+		require.Equal(t, Type{}, target.Got)
+		require.Equal(t, `type mismatch for "False": expected False, got Type`, err.Error())
 	})
 
 	t.Run("expected Pi type for lambda", func(t *testing.T) {
@@ -1284,7 +1315,7 @@ func TestErrors(t *testing.T) {
 		require.Equal(t, Lambda{Variable{0}}, target.Expr)
 		require.Equal(t, ErrNotPiType, target.Sentinel)
 		require.Equal(t, Atom{"A"}, target.Got)
-		require.Equal(t, `type mismatch for "λ. #0": expected Pi type, got A`, err.Error())
+		require.Equal(t, `type mismatch for "l. #0": expected Pi type, got A`, err.Error())
 	})
 
 	t.Run("invalid application on non-Pi", func(t *testing.T) {
@@ -1341,15 +1372,57 @@ func TestErrors(t *testing.T) {
 		require.Equal(t, 1, unbound.ContextSize)
 		require.Equal(
 			t,
-			`checking "λ. #5" against "A -> A" (bound #0 : A): checking "#5" against "A": unbound variable #5 (context size: 1)`,
+			`checking "l. #5" against "A -> A" (bound #0 : A): checking "#5" against "A": unbound variable #5 (context size: 1)`,
+			err.Error(),
+		)
+	})
+
+	t.Run("pi with non-Type domain", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
+			AddGlobal("a", Atom{"A"})
+
+		_, err := Pi{Atom{"a"}, Atom{"B"}}.InferType(ctx)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"a"}, mismatch.Expr)
+		require.Equal(t, Type{}, mismatch.Expected)
+		require.Equal(t, Atom{"A"}, mismatch.Got)
+		require.Equal(
+			t,
+			`verifying domain "a" : Type in "a -> B": type mismatch for "a": expected Type, got A`,
+			err.Error(),
+		)
+	})
+
+	t.Run("pi with non-Type codomain", func(t *testing.T) {
+		ctx := EmptyContext().
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
+			AddGlobal("b", Atom{"B"})
+
+		_, err := Pi{Atom{"A"}, Atom{"b"}}.InferType(ctx)
+		require.ErrorIs(t, err, ErrInvalidType)
+
+		var mismatch TypeMismatchError
+		require.ErrorAs(t, err, &mismatch)
+		require.Equal(t, Atom{"b"}, mismatch.Expr)
+		require.Equal(t, Type{}, mismatch.Expected)
+		require.Equal(t, Atom{"B"}, mismatch.Got)
+		require.Equal(
+			t,
+			`verifying codomain "b" : Type in "A -> b": type mismatch for "b": expected Type, got B`,
 			err.Error(),
 		)
 	})
 
 	t.Run("sigma with non-Universe first type", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
 			AddGlobal("a", Atom{"A"})
 
 		_, err := Sigma{Atom{"a"}, Atom{"B"}}.InferType(ctx)
@@ -1358,19 +1431,19 @@ func TestErrors(t *testing.T) {
 		var mismatch TypeMismatchError
 		require.ErrorAs(t, err, &mismatch)
 		require.Equal(t, Atom{"a"}, mismatch.Expr)
-		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Type{}, mismatch.Expected)
 		require.Equal(t, Atom{"A"}, mismatch.Got)
 		require.Equal(
 			t,
-			`verifying first type "a" : Universe in "a × B": type mismatch for "a": expected Universe, got A`,
+			`verifying first type "a" : Type in "a && B": type mismatch for "a": expected Type, got A`,
 			err.Error(),
 		)
 	})
 
 	t.Run("sigma with non-Universe second type", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
 			AddGlobal("b", Atom{"B"})
 
 		_, err := Sigma{Atom{"A"}, Atom{"b"}}.InferType(ctx)
@@ -1379,11 +1452,11 @@ func TestErrors(t *testing.T) {
 		var mismatch TypeMismatchError
 		require.ErrorAs(t, err, &mismatch)
 		require.Equal(t, Atom{"b"}, mismatch.Expr)
-		require.Equal(t, Universe{}, mismatch.Expected)
+		require.Equal(t, Type{}, mismatch.Expected)
 		require.Equal(t, Atom{"B"}, mismatch.Got)
 		require.Equal(
 			t,
-			`verifying second type "b" : Universe in "A × b": type mismatch for "b": expected Universe, got B`,
+			`verifying second type "b" : Type in "A && b": type mismatch for "b": expected Type, got B`,
 			err.Error(),
 		)
 	})
@@ -1415,8 +1488,8 @@ func TestErrors(t *testing.T) {
 
 	t.Run("pair with wrong first element type", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
 			AddGlobal("b", Atom{"B"})
 
 		err := Pair{Atom{"b"}, Atom{"b"}}.HasType(ctx, Sigma{Atom{"A"}, Atom{"B"}})
@@ -1429,15 +1502,15 @@ func TestErrors(t *testing.T) {
 		require.Equal(t, Atom{"B"}, mismatch.Got)
 		require.Equal(
 			t,
-			`checking "(b, b)" against "A × B" (first element): type mismatch for "b": expected A, got B`,
+			`checking "(b, b)" against "A && B" (first element): type mismatch for "b": expected A, got B`,
 			err.Error(),
 		)
 	})
 
 	t.Run("pair with wrong second element type", func(t *testing.T) {
 		ctx := EmptyContext().
-			AddGlobal("A", Universe{}).
-			AddGlobal("B", Universe{}).
+			AddGlobal("A", Type{}).
+			AddGlobal("B", Type{}).
 			AddGlobal("a", Atom{"A"})
 
 		err := Pair{Atom{"a"}, Atom{"a"}}.HasType(ctx, Sigma{Atom{"A"}, Atom{"B"}})
@@ -1450,7 +1523,7 @@ func TestErrors(t *testing.T) {
 		require.Equal(t, Atom{"A"}, mismatch.Got)
 		require.Equal(
 			t,
-			`checking "(a, a)" against "A × B" (second element): type mismatch for "a": expected B, got A`,
+			`checking "(a, a)" against "A && B" (second element): type mismatch for "a": expected B, got A`,
 			err.Error(),
 		)
 	})
@@ -1511,12 +1584,12 @@ func TestErrors(t *testing.T) {
 		inl := Inl{Variable{0}}
 		_, err := inl.InferType(EmptyContext())
 		require.ErrorIs(t, err, ErrCannotInfer)
-		require.Equal(t, `cannot infer type of "inl(#0)": Inl requires an expected Sum type`, err.Error())
+		require.Equal(t, `cannot infer type of "inl(#0)": inl requires an expected Sum type`, err.Error())
 
 		inr := Inr{Variable{0}}
 		_, err = inr.InferType(EmptyContext())
 		require.ErrorIs(t, err, ErrCannotInfer)
-		require.Equal(t, `cannot infer type of "inr(#0)": Inr requires an expected Sum type`, err.Error())
+		require.Equal(t, `cannot infer type of "inr(#0)": inr requires an expected Sum type`, err.Error())
 	})
 
 	t.Run("expected Sum type for inl and inr", func(t *testing.T) {

@@ -54,3 +54,29 @@ func subst(target int, val Expr, e Expr) Expr {
 		return subst(target, val, sub)
 	})
 }
+
+func usesVar(target int, e Expr) bool {
+	if e == nil {
+		return false
+	}
+
+	switch v := e.(type) {
+	case Variable:
+		return v.Index == target
+	case Lambda:
+		return usesVar(target+1, v.Body)
+	case Pi:
+		return usesVar(target, v.Domain) || usesVar(target+1, v.Codomain)
+	case Sigma:
+		return usesVar(target, v.First) || usesVar(target+1, v.Second)
+	}
+
+	found := false
+	e.MapSubExprs(func(sub Expr) Expr {
+		if !found && usesVar(target, sub) {
+			found = true
+		}
+		return sub
+	})
+	return found
+}

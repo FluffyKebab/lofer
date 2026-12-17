@@ -57,7 +57,7 @@ func TestContext(t *testing.T) {
 	})
 
 	t.Run("lambda cleans up bindings on success and error", func(t *testing.T) {
-		ctx := EmptyContext().AddGlobal("A", Universe{}).AddGlobal("B", Universe{})
+		ctx := EmptyContext().AddGlobal("A", Type{}).AddGlobal("B", Type{})
 
 		require.NoError(t, Lambda{Variable{0}}.HasType(ctx, Pi{Atom{"A"}, Atom{"A"}}))
 		_, ok := ctx.GetVarType(0)

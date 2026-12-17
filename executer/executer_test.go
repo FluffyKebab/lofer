@@ -97,7 +97,7 @@ bad = socrates;
 		require.NoError(t, results[0].GetError())
 		require.NoError(t, results[1].GetError())
 
-		// `bad: socrates;` fails because socrates : entity, not Universe, and ExecuteAll stops here.
+		// `bad: socrates;` fails because socrates : entity, not Type, and ExecuteAll stops here.
 		badDecl, ok := results[2].(TypeDeclResult)
 		require.True(t, ok)
 		require.ErrorIs(t, badDecl.GetError(), typechecker.ErrInvalidType)

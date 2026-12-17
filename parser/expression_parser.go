@@ -75,7 +75,7 @@ func (p *expressionParser) parseArrow(vt *variableTracker) (typechecker.Expr, er
 	return left, nil
 }
 
-// parseOr parses right-associative disjunction / sum: a || b or a + b.
+// parseOr parses right-associative disjunction / sum: a || b.
 func (p *expressionParser) parseOr(vt *variableTracker) (typechecker.Expr, error) {
 	left, err := p.parseAnd(vt)
 	if err != nil {
@@ -161,7 +161,7 @@ func (p *expressionParser) parseAtom(vt *variableTracker) (typechecker.Expr, err
 	switch tok.Type {
 	case lexer.TokenUniverse:
 		p.next()
-		return typechecker.Universe{}, nil
+		return typechecker.Type{}, nil
 
 	case lexer.TokenFalse:
 		p.next()

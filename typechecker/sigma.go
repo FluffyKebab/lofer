@@ -8,25 +8,25 @@ type Sigma struct {
 }
 
 func (s Sigma) InferType(ctx *Context) (Expr, error) {
-	if err := s.First.HasType(ctx, Universe{}); err != nil {
+	if err := s.First.HasType(ctx, Type{}); err != nil {
 		return nil, TypeCheckError{
 			Expr:   s,
-			Detail: fmt.Sprintf("verifying first type %q : Universe", s.First),
+			Detail: fmt.Sprintf("verifying first type %q : Type", s.First),
 			Err:    err,
 		}
 	}
 	ctx.BindVar(s.First)
 	defer ctx.UnbindVar()
 
-	if err := s.Second.HasType(ctx, Universe{}); err != nil {
+	if err := s.Second.HasType(ctx, Type{}); err != nil {
 		return nil, TypeCheckError{
 			Expr:   s,
-			Detail: fmt.Sprintf("verifying second type %q : Universe", s.Second),
+			Detail: fmt.Sprintf("verifying second type %q : Type", s.Second),
 			Err:    err,
 		}
 	}
 
-	return Universe{}, nil
+	return Type{}, nil
 }
 
 func (s Sigma) HasType(ctx *Context, expected Expr) error {
@@ -42,20 +42,50 @@ func (s Sigma) Equals(other Expr) bool {
 	return s.First.Equals(otherS.First) && s.Second.Equals(otherS.Second)
 }
 
+func (s Sigma) isDependent() bool {
+	return usesVar(0, s.Second)
+}
+
 func (s Sigma) String() string {
+	if s.isDependent() {
+		first := fmt.Sprint(s.First)
+		switch s.First.(type) {
+		case Pi, Sigma, Sum, App, Lambda, Absurd:
+			first = "(" + first + ")"
+		}
+		return fmt.Sprintf("Sigma: %s(%v)", first, s.Second)
+	}
+
 	first := fmt.Sprint(s.First)
-	switch s.First.(type) {
-	case Pi, Lambda, Sigma, Sum:
+	switch f := s.First.(type) {
+	case Pi:
+		if !f.isDependent() {
+			first = "(" + first + ")"
+		}
+	case Sigma:
+		if !f.isDependent() {
+			first = "(" + first + ")"
+		}
+	case Lambda, Sum:
 		first = "(" + first + ")"
 	}
 
-	second := fmt.Sprint(s.Second)
-	switch s.Second.(type) {
-	case Pi, Lambda, Sum:
+	secondExpr := s.Second
+	if secondExpr != nil {
+		secondExpr = shift(-1, 0, secondExpr)
+	}
+
+	second := fmt.Sprint(secondExpr)
+	switch sec := secondExpr.(type) {
+	case Pi:
+		if !sec.isDependent() {
+			second = "(" + second + ")"
+		}
+	case Lambda, Sum:
 		second = "(" + second + ")"
 	}
 
-	return first + " × " + second
+	return first + " && " + second
 }
 
 func (s Sigma) MapSubExprs(fn func(Expr) Expr) Expr {

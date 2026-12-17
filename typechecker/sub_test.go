@@ -57,8 +57,8 @@ func TestShift(t *testing.T) {
 			name:   "leaves are unchanged",
 			amount: 2,
 			cutoff: 0,
-			expr:   Pair{Universe{}, Pair{False{}, A}},
-			want:   Pair{Universe{}, Pair{False{}, A}},
+			expr:   Pair{Type{}, Pair{False{}, A}},
+			want:   Pair{Type{}, Pair{False{}, A}},
 		},
 		{
 			name:   "lambda increments cutoff so bound variable stays and free variable shifts",
@@ -151,8 +151,8 @@ func TestSubst(t *testing.T) {
 			name:   "leaves are unchanged",
 			target: 0,
 			val:    socrates,
-			expr:   Pair{Universe{}, Pair{False{}, A}},
-			want:   Pair{Universe{}, Pair{False{}, A}},
+			expr:   Pair{Type{}, Pair{False{}, A}},
+			want:   Pair{Type{}, Pair{False{}, A}},
 		},
 		{
 			name:   "lambda protects bound variable and shifts substituted value to avoid capture",
@@ -217,6 +217,43 @@ func TestSubst(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := subst(tt.target, tt.val, tt.expr)
 			require.True(t, tt.want.Equals(got), "expected %v, got %v", tt.want, got)
+		})
+	}
+}
+
+func TestUsesVar(t *testing.T) {
+	A := Atom{"A"}
+	D := Atom{"D"}
+	P := Atom{"P"}
+	Q := Atom{"Q"}
+	R := Atom{"R"}
+
+	tests := []struct {
+		name   string
+		target int
+		expr   Expr
+		want   bool
+	}{
+		{"nil expr", 0, nil, false},
+		{"matching variable", 0, Variable{0}, true},
+		{"non-matching variable", 0, Variable{1}, false},
+		{"leaves do not use variable", 0, Pair{Type{}, Pair{False{}, A}}, false},
+		{"lambda shadows target 0", 0, Lambda{Variable{0}}, false},
+		{"lambda references outer target 0 via #1", 0, Lambda{Variable{1}}, true},
+		{"pi domain uses target 0", 0, Pi{App{P, Variable{0}}, A}, true},
+		{"pi codomain shadows target 0", 0, Pi{D, App{P, Variable{0}}}, false},
+		{"pi codomain uses outer target 0 via #1", 0, Pi{D, App{P, Variable{1}}}, true},
+		{"sigma first uses target 0", 0, Sigma{App{P, Variable{0}}, A}, true},
+		{"sigma second shadows target 0", 0, Sigma{D, App{P, Variable{0}}}, false},
+		{"sigma second uses outer target 0 via #1", 0, Sigma{D, App{P, Variable{1}}}, true},
+		{"nested quantifiers reference outer var", 0, Sigma{D, App{App{R, Variable{1}}, Variable{0}}}, true},
+		{"non-binding expr uses target in nested subexpr", 0, Case{Sum{A, Q}, Inl{Fst{Variable{0}}}, Inr{A}}, true},
+		{"non-binding expr without target", 0, Case{Sum{A, Q}, Inl{Fst{Variable{1}}}, Inr{A}}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, usesVar(tt.target, tt.expr))
 		})
 	}
 }

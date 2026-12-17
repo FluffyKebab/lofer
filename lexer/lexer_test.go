@@ -9,7 +9,7 @@ import (
 )
 
 func TestDelimitersAndOperators(t *testing.T) {
-	input := ": ; . , ( ) = -> && || +"
+	input := ": ; . , ( ) = -> && ||"
 	got, err := NewLexerFromString(input).TokenizeAll()
 	require.NoError(t, err)
 
@@ -24,21 +24,20 @@ func TestDelimitersAndOperators(t *testing.T) {
 		{Type: TokenArrow, Literal: "->", Line: 1, Column: 15},
 		{Type: TokenAnd, Literal: "&&", Line: 1, Column: 18},
 		{Type: TokenOr, Literal: "||", Line: 1, Column: 21},
-		{Type: TokenOr, Literal: "+", Line: 1, Column: 24},
-		{Type: TokenEOF, Literal: "", Line: 1, Column: 25},
+		{Type: TokenEOF, Literal: "", Line: 1, Column: 23},
 	}
 
 	require.Equal(t, want, got)
 }
 
 func TestTightlyPackedOperators(t *testing.T) {
-	input := "(p->q)&&p||r+s"
+	input := "(p->q)&&p||r"
 	got, err := NewLexerFromString(input).TokenizeAll()
 	require.NoError(t, err)
 
 	wantTypes := []TokenType{
 		TokenLParen, TokenIdent, TokenArrow, TokenIdent, TokenRParen,
-		TokenAnd, TokenIdent, TokenOr, TokenIdent, TokenOr, TokenIdent,
+		TokenAnd, TokenIdent, TokenOr, TokenIdent,
 		TokenEOF,
 	}
 	gotTypes := make([]TokenType, len(got))
@@ -294,6 +293,13 @@ func TestLexerErrors(t *testing.T) {
 			wantMsg: `line 1, col 3: unexpected character '@'`,
 			wantCol: 3,
 			wantR:   '@',
+		},
+		{
+			name:    "plus is not a valid operator",
+			input:   "p + q",
+			wantMsg: `line 1, col 3: unexpected character '+'`,
+			wantCol: 3,
+			wantR:   '+',
 		},
 	}
 

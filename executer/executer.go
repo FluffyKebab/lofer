@@ -75,7 +75,7 @@ func (e *Executer) ExecuteStatement() StatementResult {
 
 	switch t := cur.(type) {
 	case parser.TypeDecl:
-		if err := t.Type.HasType(e.ctx, typechecker.Universe{}); err != nil {
+		if err := t.Type.HasType(e.ctx, typechecker.Type{}); err != nil {
 			return TypeDeclResult{Decl: t, Err: err}
 		}
 

@@ -32,7 +32,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 		src  string
 		want typechecker.Expr
 	}{
-		{"universe", "Type", typechecker.Universe{}},
+		{"type", "Type", typechecker.Type{}},
 		{"false", "False", typechecker.False{}},
 		{"atom", "A", A},
 		{"grouped atom", "((A))", A},
@@ -44,8 +44,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 		{"and", "A && B", typechecker.Sigma{First: A, Second: B}},
 		{"right-associative and", "A && B && C", typechecker.Sigma{First: A, Second: typechecker.Sigma{First: B, Second: C}}},
 		{"or with ||", "A || B", typechecker.Sum{Left: A, Right: B}},
-		{"or with +", "A + B", typechecker.Sum{Left: A, Right: B}},
-		{"right-associative or", "A || B + C", typechecker.Sum{Left: A, Right: typechecker.Sum{Left: B, Right: C}}},
+		{"right-associative or", "A || B || C", typechecker.Sum{Left: A, Right: typechecker.Sum{Left: B, Right: C}}},
 		{"application", "f x", typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: typechecker.Atom{Name: "x"}}},
 		{
 			"left-associative application",
@@ -189,7 +188,7 @@ func TestExpressionParserConstructs(t *testing.T) {
 }
 
 func TestExpressionParserPrecedence(t *testing.T) {
-	// Precedence: App > && > ||/+ > ->
+	// Precedence: App > && > || > ->
 	// "f x && g y || h z -> k w" parses as "(((f x) && (g y)) || (h z)) -> (k w)"
 	got := parseExprString(t, "f x && g y || h z -> k w")
 	want := typechecker.Pi{
@@ -210,7 +209,7 @@ func TestExpressionParserPrecedence(t *testing.T) {
 	withoutEOF := tokens[:len(tokens)-1]
 	expr, err := newExpressionParser(withoutEOF).parse(newVariableTracker())
 	require.NoError(t, err)
-	require.Equal(t, "(p -> q) × p -> q", expr.String())
+	require.Equal(t, "(p -> q) && p -> q", expr.String())
 }
 
 func TestExpressionParserErrors(t *testing.T) {

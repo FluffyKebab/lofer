@@ -8,17 +8,25 @@ type Pi struct {
 }
 
 func (p Pi) InferType(ctx *Context) (Expr, error) {
-	if err := p.Domain.HasType(ctx, Universe{}); err != nil {
-		return nil, err
+	if err := p.Domain.HasType(ctx, Type{}); err != nil {
+		return nil, TypeCheckError{
+			Expr:   p,
+			Detail: fmt.Sprintf("verifying domain %q : Type", p.Domain),
+			Err:    err,
+		}
 	}
 	ctx.BindVar(p.Domain)
 	defer ctx.UnbindVar()
 
-	if err := p.Codomain.HasType(ctx, Universe{}); err != nil {
-		return nil, err
+	if err := p.Codomain.HasType(ctx, Type{}); err != nil {
+		return nil, TypeCheckError{
+			Expr:   p,
+			Detail: fmt.Sprintf("verifying codomain %q : Type", p.Codomain),
+			Err:    err,
+		}
 	}
 
-	return Universe{}, nil
+	return Type{}, nil
 }
 
 func (p Pi) HasType(ctx *Context, expected Expr) error {
@@ -34,14 +42,36 @@ func (p Pi) Equals(other Expr) bool {
 	return p.Domain.Equals(otherPi.Domain) && p.Codomain.Equals(otherPi.Codomain)
 }
 
+func (p Pi) isDependent() bool {
+	return usesVar(0, p.Codomain)
+}
+
 func (p Pi) String() string {
+	if p.isDependent() {
+		domain := fmt.Sprint(p.Domain)
+		switch p.Domain.(type) {
+		case Pi, Sigma, Sum, App, Lambda, Absurd:
+			domain = "(" + domain + ")"
+		}
+		return fmt.Sprintf("Pi: %s(%v)", domain, p.Codomain)
+	}
+
 	domain := fmt.Sprint(p.Domain)
-	switch p.Domain.(type) {
-	case Pi, Lambda:
+	switch d := p.Domain.(type) {
+	case Pi:
+		if !d.isDependent() {
+			domain = "(" + domain + ")"
+		}
+	case Lambda:
 		domain = "(" + domain + ")"
 	}
 
-	return fmt.Sprintf("%s -> %v", domain, p.Codomain)
+	codomain := p.Codomain
+	if codomain != nil {
+		codomain = shift(-1, 0, codomain)
+	}
+
+	return fmt.Sprintf("%s -> %v", domain, codomain)
 }
 
 func (p Pi) MapSubExprs(fn func(Expr) Expr) Expr {
@@ -93,7 +123,7 @@ func (l Lambda) Equals(other Expr) bool {
 }
 
 func (l Lambda) String() string {
-	return fmt.Sprintf("λ. %v", l.Body)
+	return fmt.Sprintf("l. %v", l.Body)
 }
 
 func (l Lambda) MapSubExprs(fn func(Expr) Expr) Expr {

@@ -31,26 +31,26 @@ func hasType(ctx *Context, expr, expected Expr) error {
 	return nil
 }
 
-type Universe struct{}
+type Type struct{}
 
-func (a Universe) InferType(ctx *Context) (Expr, error) {
-	return Universe{}, nil
+func (a Type) InferType(ctx *Context) (Expr, error) {
+	return Type{}, nil
 }
 
-func (a Universe) HasType(ctx *Context, expected Expr) error {
+func (a Type) HasType(ctx *Context, expected Expr) error {
 	return hasType(ctx, a, expected)
 }
 
-func (a Universe) Equals(other Expr) bool {
-	_, ok := other.(Universe)
+func (a Type) Equals(other Expr) bool {
+	_, ok := other.(Type)
 	return ok
 }
 
-func (a Universe) String() string {
-	return "Universe"
+func (a Type) String() string {
+	return "Type"
 }
 
-func (a Universe) MapSubExprs(fn func(Expr) Expr) Expr {
+func (a Type) MapSubExprs(fn func(Expr) Expr) Expr {
 	return a
 }
 
@@ -90,7 +90,7 @@ func (a False) HasType(ctx *Context, expected Expr) error {
 }
 
 func (a False) InferType(ctx *Context) (Expr, error) {
-	return Universe{}, nil
+	return Type{}, nil
 }
 
 func (a False) Equals(other Expr) bool {
@@ -111,11 +111,11 @@ type Absurd struct {
 }
 
 func (a Absurd) HasType(ctx *Context, expected Expr) error {
-	if err := expected.HasType(ctx, Universe{}); err != nil {
+	if err := expected.HasType(ctx, Type{}); err != nil {
 		return TypeCheckError{
 			Expr:     a,
 			Expected: expected,
-			Detail:   fmt.Sprintf("verifying target %q : Universe", expected),
+			Detail:   fmt.Sprintf("verifying target %q : Type", expected),
 			Err:      err,
 		}
 	}

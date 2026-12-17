@@ -53,7 +53,7 @@ second_bad = l.x(l.y(y));
 
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 		require.Len(t, lines, 8)
-		require.Contains(t, lines[0], "declared entity : Universe")
+		require.Contains(t, lines[0], "declared entity : Type")
 		require.Contains(t, lines[7], "proved socrates_is_mortal")
 	})
 
@@ -64,7 +64,7 @@ second_bad = l.x(l.y(y));
 		var stdout, stderr bytes.Buffer
 		code := runCLI([]string{"run", path, "-v"}, nil, &stdout, &stderr)
 		require.Equal(t, 0, code)
-		require.Contains(t, stdout.String(), "declared p : Universe")
+		require.Contains(t, stdout.String(), "declared p : Type")
 		require.Empty(t, stderr.String())
 	})
 
@@ -91,7 +91,7 @@ second_bad = l.x(l.y(y));
 
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 		require.Len(t, lines, 4)
-		require.Contains(t, lines[0], "declared p : Universe")
+		require.Contains(t, lines[0], "declared p : Type")
 		require.Contains(t, lines[3], "first_bad")
 		require.Contains(t, lines[3], "ERROR")
 	})
@@ -129,8 +129,8 @@ func TestCLIReplCommand(t *testing.T) {
 
 		out := stdout.String()
 		require.Equal(t, 6, strings.Count(out, ">>> "))
-		require.Contains(t, out, "declared p : Universe")
-		require.Contains(t, out, "declared q : Universe")
+		require.Contains(t, out, "declared p : Type")
+		require.Contains(t, out, "declared q : Type")
 		require.Contains(t, out, "declared mp :")
 		require.Contains(t, out, "proved mp :")
 
