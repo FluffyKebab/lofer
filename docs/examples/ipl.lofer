@@ -15,9 +15,10 @@
 //
 // --- Language Basics ---
 //
-// Statements end with `;`
-//   name: expr;   declare a name and its type. This can define a proposition, premise, or theorem
-//   name = expr;  provide a proof and check that it matches the declared type
+// Statements end with `;`:
+//   axiom name: expr;    assume a name with the given type (propositions, premises)
+//   theorem name: expr;  declare a theorem that must be proved before it can be used
+//   name = expr;         provide a proof and check that it matches the declared type
 //
 // Functions and application:
 //   l.x(body)     lambda function taking an argument `x` and returning `body`
@@ -27,12 +28,12 @@
 // Precedence (tightest to loosest): application (`f x`) > `&&` > `||` > `->`.
 
 // By the correspondence, atomic propositions are types:
-p: Type;
-q: Type;
-r: Type;
-s: Type;
-t: Type;
-v: Type;
+axiom p: Type;
+axiom q: Type;
+axiom r: Type;
+axiom s: Type;
+axiom t: Type;
+axiom v: Type;
 
 // Lofer supports all basic rules of inference for IPL:
 
@@ -41,37 +42,37 @@ v: Type;
 // Introduction: prove p -> p by returning the assumed proof of p.
 // Lambdas are written l.<var>(<body>).
 
-imp_intro: p -> p;
+theorem imp_intro: p -> p;
 imp_intro = l.vp(vp);
 
 // Elimination: apply a function (p -> q) to a proof of p.
-imp_elim: (p -> q) -> p -> q;
+theorem imp_elim: (p -> q) -> p -> q;
 imp_elim = l.p_to_q (l.vp (p_to_q vp));
 
 // --- Conjunction (&&) ---
 
 // Introduction: combine a proof of p and a proof of q into a pair (x, y).
-and_intro: p -> q -> p && q;
+theorem and_intro: p -> q -> p && q;
 and_intro = l.vp(l.vq((vp, vq)));
 
 // Elimination: extract the first or second element of a pair with fst / snd.
-and_elim_left: p && q -> p;
+theorem and_elim_left: p && q -> p;
 and_elim_left = l.pq(fst pq);
 
-and_elim_right: p && q -> q;
+theorem and_elim_right: p && q -> q;
 and_elim_right = l.pq(snd pq);
 
 // --- Disjunction (||) ---
 
 // Introduction: wrap a proof of p or q with inl (left) or inr (right).
-or_intro_left: p -> p || q;
+theorem or_intro_left: p -> p || q;
 or_intro_left = l.vp(inl vp);
 
-or_intro_right: q -> p || q;
+theorem or_intro_right: q -> p || q;
 or_intro_right = l.vq(inr vq);
 
 // Elimination: handle both cases of p || q with case(value, left_fn, right_fn).
-or_elim: (p -> r) -> (q -> r) -> p || q -> r;
+theorem or_elim: (p -> r) -> (q -> r) -> p || q -> r;
 or_elim = l.pr(l.qr(l.pq(
     case(pq, pr, qr)
 )));
@@ -81,16 +82,16 @@ or_elim = l.pr(l.qr(l.pq(
 // False has no introduction rule (nothing can construct False from nothing).
 
 // Elimination: from a proof of False, `absurd` proves any type.
-false_elim: False -> p;
+theorem false_elim: False -> p;
 false_elim = l.bot(absurd bot);
 
 // Negation ¬p is written `p -> False` (assuming p leads to a contradiction).
 // Elimination (principle of explosion): p and ¬p together prove anything.
-not_elim: p -> (p -> False) -> q;
+theorem not_elim: p -> (p -> False) -> q;
 not_elim = l.vp(l.np(absurd (np vp)));
 
 // Double negation introduction: from p, show that assuming ¬p gives False.
-double_neg_intro: p -> ((p -> False) -> False);
+theorem double_neg_intro: p -> ((p -> False) -> False);
 double_neg_intro = l.vp(l.np(np vp));
 
 // --- Worked Example ---
@@ -101,10 +102,10 @@ double_neg_intro = l.vp(l.np(np vp));
 //   3. t || v
 // Conclusion: p -> v
 
-p1: (p || q) -> (r && s);
-p2: r -> (t -> False);
-p3: t || v;
-conclusion: p -> v;
+axiom p1: (p || q) -> (r && s);
+axiom p2: r -> (t -> False);
+axiom p3: t || v;
+theorem conclusion: p -> v;
 
 conclusion =
     // Assume p (bound as vp); goal is now v.

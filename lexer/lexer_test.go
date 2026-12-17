@@ -48,8 +48,8 @@ func TestTightlyPackedOperators(t *testing.T) {
 }
 
 func TestKeywordsAndIdentifiers(t *testing.T) {
-	input := "Type False absurd Pi All Sigma Exist Ex l fst snd inl inr case " +
-		"type false all pi sigma exist ex l1 logic fst_1 scd TypeA _foo x_2"
+	input := "axiom theorem Type False absurd Pi All Sigma Exist Ex l fst snd inl inr case " +
+		"Axiom Theorem type false all pi sigma exist ex l1 logic fst_1 scd TypeA _foo x_2"
 
 	got, err := NewLexerFromString(input).TokenizeAll()
 	require.NoError(t, err)
@@ -58,6 +58,8 @@ func TestKeywordsAndIdentifiers(t *testing.T) {
 		typ TokenType
 		lit string
 	}{
+		{TokenAxiom, "axiom"},
+		{TokenTheorem, "theorem"},
 		{TokenUniverse, "Type"},
 		{TokenFalse, "False"},
 		{TokenAbsurd, "absurd"},
@@ -73,6 +75,8 @@ func TestKeywordsAndIdentifiers(t *testing.T) {
 		{TokenInr, "inr"},
 		{TokenCase, "case"},
 		// Identifiers (case-sensitive / prefix collisions)
+		{TokenIdent, "Axiom"},
+		{TokenIdent, "Theorem"},
 		{TokenIdent, "type"},
 		{TokenIdent, "false"},
 		{TokenIdent, "all"},

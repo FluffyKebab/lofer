@@ -12,22 +12,22 @@ import (
 
 func TestCLIRunCommand(t *testing.T) {
 	validProgram := `
-entity: Type;
-socrates: entity;
-human: entity -> Type;
-mortal: entity -> Type;
-all_humans_are_mortal: All.x: entity(human x -> mortal x);
-socrates_is_human: human socrates;
-socrates_is_mortal: mortal socrates;
+axiom entity: Type;
+axiom socrates: entity;
+axiom human: entity -> Type;
+axiom mortal: entity -> Type;
+axiom all_humans_are_mortal: All.x: entity(human x -> mortal x);
+axiom socrates_is_human: human socrates;
+theorem socrates_is_mortal: mortal socrates;
 socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 `
 
 	failingProgram := `
-p: Type;
-q: Type;
-first_bad: p -> q -> p;
+axiom p: Type;
+axiom q: Type;
+theorem first_bad: p -> q -> p;
 first_bad = l.x(l.y(y));
-second_bad: q -> p -> q;
+theorem second_bad: q -> p -> q;
 second_bad = l.x(l.y(y));
 `
 
@@ -53,19 +53,30 @@ second_bad = l.x(l.y(y));
 
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 		require.Len(t, lines, 8)
-		require.Contains(t, lines[0], "declared entity : Type")
+		require.Contains(t, lines[0], "declared axiom entity : Type")
 		require.Contains(t, lines[7], "proved socrates_is_mortal")
 	})
 
 	t.Run("run accepts -v after file path", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "valid.lofer")
-		require.NoError(t, os.WriteFile(path, []byte("p: Type;"), 0o600))
+		require.NoError(t, os.WriteFile(path, []byte("axiom p: Type;"), 0o600))
 
 		var stdout, stderr bytes.Buffer
 		code := runCLI([]string{"run", path, "-v"}, nil, &stdout, &stderr)
 		require.Equal(t, 0, code)
-		require.Contains(t, stdout.String(), "declared p : Type")
+		require.Contains(t, stdout.String(), "declared axiom p : Type")
 		require.Empty(t, stderr.String())
+	})
+
+	t.Run("run fails when a theorem is left unproved", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "unproved.lofer")
+		require.NoError(t, os.WriteFile(path, []byte("axiom p: Type;\ntheorem unfinished: p -> p;"), 0o600))
+
+		var stdout, stderr bytes.Buffer
+		code := runCLI([]string{"run", path}, nil, &stdout, &stderr)
+		require.Equal(t, 1, code)
+		require.Empty(t, stdout.String())
+		require.Contains(t, stderr.String(), "unproved theorem(s): unfinished")
 	})
 
 	t.Run("run failing file prints the failed statement result", func(t *testing.T) {
@@ -91,7 +102,7 @@ second_bad = l.x(l.y(y));
 
 		lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
 		require.Len(t, lines, 4)
-		require.Contains(t, lines[0], "declared p : Type")
+		require.Contains(t, lines[0], "declared axiom p : Type")
 		require.Contains(t, lines[3], "first_bad")
 		require.Contains(t, lines[3], "ERROR")
 	})
@@ -115,9 +126,9 @@ second_bad = l.x(l.y(y));
 func TestCLIReplCommand(t *testing.T) {
 	t.Run("repl prints prompt and each statement result by default", func(t *testing.T) {
 		input := strings.Join([]string{
-			"p: Type;",
-			"q: Type;",
-			"mp: ((p -> q) && p) -> q;",
+			"axiom p: Type;",
+			"axiom q: Type;",
+			"theorem mp: ((p -> q) && p) -> q;",
 			"mp = l.and((fst and) (snd and));",
 			"bad = l.x(x);",
 			"exit",
@@ -129,9 +140,9 @@ func TestCLIReplCommand(t *testing.T) {
 
 		out := stdout.String()
 		require.Equal(t, 6, strings.Count(out, ">>> "))
-		require.Contains(t, out, "declared p : Type")
-		require.Contains(t, out, "declared q : Type")
-		require.Contains(t, out, "declared mp :")
+		require.Contains(t, out, "declared axiom p : Type")
+		require.Contains(t, out, "declared axiom q : Type")
+		require.Contains(t, out, "declared theorem mp :")
 		require.Contains(t, out, "proved mp :")
 
 		require.Contains(t, stderr.String(), "bad")
@@ -140,11 +151,11 @@ func TestCLIReplCommand(t *testing.T) {
 
 	t.Run("repl with -s only prints errors", func(t *testing.T) {
 		input := strings.Join([]string{
-			"p: Type;",
-			"q: Type;",
-			"bad: p -> q -> p;",
+			"axiom p: Type;",
+			"axiom q: Type;",
+			"theorem bad: p -> q -> p;",
 			"bad = l.x(l.y(y));",
-			"p : ->;",
+			"axiom p2 : ->;",
 		}, "\n") + "\n"
 
 		var stdout, stderr bytes.Buffer

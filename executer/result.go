@@ -12,7 +12,7 @@ type StatementResult interface {
 	GetError() error
 }
 
-// TypeDeclResult is the result of executing a type declaration statement (`name: Type;`).
+// TypeDeclResult is the result of executing a type declaration (`axiom name: T;` or `theorem name: T;`).
 type TypeDeclResult struct {
 	Decl parser.TypeDecl
 	Err  error
@@ -24,9 +24,9 @@ func (r TypeDeclResult) GetError() error {
 
 func (r TypeDeclResult) String() string {
 	if r.Err != nil {
-		return fmt.Sprintf("line %d: %s : %v [ERROR: %v]", r.Decl.Line, r.Decl.Name, r.Decl.Type, r.Err)
+		return fmt.Sprintf("line %d: %s %s : %v [ERROR: %v]", r.Decl.Line, r.Decl.Kind, r.Decl.Name, r.Decl.Type, r.Err)
 	}
-	return fmt.Sprintf("line %d: declared %s : %v", r.Decl.Line, r.Decl.Name, r.Decl.Type)
+	return fmt.Sprintf("line %d: declared %s %s : %v", r.Decl.Line, r.Decl.Kind, r.Decl.Name, r.Decl.Type)
 }
 
 // ValueDefResult is the result of checking a proof/value definition (`name = expr;`).

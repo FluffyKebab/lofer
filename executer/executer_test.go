@@ -14,14 +14,14 @@ import (
 
 func TestExecuteIPLProgram(t *testing.T) {
 	src := `
-p: Type;
-q: Type;
-r: Type;
+axiom p: Type;
+axiom q: Type;
+axiom r: Type;
 
-modus_ponus: ((p -> q) && p) -> q;
+theorem modus_ponus: ((p -> q) && p) -> q;
 modus_ponus = l.and((fst and) (snd and));
 
-or_comm: p || q -> q || p;
+theorem or_comm: p || q -> q || p;
 or_comm = l.s(case(s, l.x(inr x), l.y(inl y)));
 `
 	exec := NewExecuter()
@@ -31,13 +31,21 @@ or_comm = l.s(case(s, l.x(inr x), l.y(inl y)));
 	results := exec.ExecuteAll()
 	require.Len(t, results, 7)
 	require.False(t, exec.HasNext())
+	require.Empty(t, exec.UnprovedTheorems())
 
 	for i, res := range results {
 		require.NoError(t, res.GetError(), "statement %d: %s", i, res)
 	}
 
-	_, ok := results[0].(TypeDeclResult)
+	pDecl, ok := results[0].(TypeDeclResult)
 	require.True(t, ok)
+	require.Equal(t, parser.DeclAxiom, pDecl.Decl.Kind)
+	require.Contains(t, pDecl.String(), "declared axiom p : Type")
+
+	mpDecl, ok := results[3].(TypeDeclResult)
+	require.True(t, ok)
+	require.Equal(t, parser.DeclTheorem, mpDecl.Decl.Kind)
+	require.Contains(t, mpDecl.String(), "declared theorem modus_ponus")
 
 	mpDef, ok := results[4].(ValueDefResult)
 	require.True(t, ok)
@@ -54,10 +62,10 @@ func TestExecuteFOLProgramIncremental(t *testing.T) {
 
 	chunk1 := `
 // Domain and predicates
-entity: Type;
-socrates: entity;
-human: entity -> Type;
-mortal: entity -> Type;
+axiom entity: Type;
+axiom socrates: entity;
+axiom human: entity -> Type;
+axiom mortal: entity -> Type;
 `
 	require.NoError(t, exec.FeedInput(strings.NewReader(chunk1)))
 	for _, res := range exec.ExecuteAll() {
@@ -66,9 +74,9 @@ mortal: entity -> Type;
 
 	chunk2 := `
 // Premises and proof
-all_humans_are_mortal: All.x: entity(human x -> mortal x);
-socrates_is_human: human socrates;
-socrates_is_mortal: mortal socrates;
+axiom all_humans_are_mortal: All.x: entity(human x -> mortal x);
+axiom socrates_is_human: human socrates;
+theorem socrates_is_mortal: mortal socrates;
 socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 `
 	require.NoError(t, exec.FeedInput(strings.NewReader(chunk2)))
@@ -79,14 +87,146 @@ socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 	}
 	require.Equal(t, 2, exec.inputCount)
 	require.Equal(t, 8, exec.statementCount)
+	require.Empty(t, exec.UnprovedTheorems())
+}
+
+func TestTheoremProvingAndUsage(t *testing.T) {
+	t.Run("proved theorem can be used in later theorems and proofs", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem id1: p -> p;
+id1 = l.x(x);
+theorem id2: p -> p;
+id2 = id1;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+		results := exec.ExecuteAll()
+		require.Len(t, results, 5)
+		for i, res := range results {
+			require.NoError(t, res.GetError(), "statement %d: %s", i, res)
+		}
+		require.Empty(t, exec.UnprovedTheorems())
+	})
+
+	t.Run("checking value definition against axiom is allowed", func(t *testing.T) {
+		src := `
+axiom p: Type;
+axiom a: p;
+axiom b: p;
+b = a;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+		results := exec.ExecuteAll()
+		require.Len(t, results, 4)
+		for i, res := range results {
+			require.NoError(t, res.GetError(), "statement %d: %s", i, res)
+		}
+	})
+
+	t.Run("local lambda parameter shadowing an unproved theorem name is allowed", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem x: False;
+theorem id: p -> p;
+id = l.x(x);
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+		results := exec.ExecuteAll()
+		require.Len(t, results, 4)
+		for i, res := range results {
+			require.NoError(t, res.GetError(), "statement %d: %s", i, res)
+		}
+		require.Equal(t, []string{"x"}, exec.UnprovedTheorems())
+	})
 }
 
 func TestExecuterErrors(t *testing.T) {
+	t.Run("circular proof of unproved theorem is rejected", func(t *testing.T) {
+		src := `
+theorem bot: False;
+bot = bot;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 2)
+		require.NoError(t, results[0].GetError())
+
+		res, ok := results[1].(ValueDefResult)
+		require.True(t, ok)
+		require.ErrorIs(t, res.GetError(), ErrUnprovedTheorem)
+		var target UnprovedTheoremError
+		require.ErrorAs(t, res.GetError(), &target)
+		require.Equal(t, "bot", target.Name)
+		require.Equal(t, []string{"bot"}, exec.UnprovedTheorems())
+	})
+
+	t.Run("proof using another unproved theorem is rejected", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem t1: p -> p;
+theorem t2: p -> p;
+t2 = t1;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 4)
+		require.ErrorIs(t, results[3].GetError(), ErrUnprovedTheorem)
+		require.Contains(t, results[3].GetError().Error(), `cannot use unproved theorem "t1"`)
+	})
+
+	t.Run("type declaration referencing an unproved theorem is rejected", func(t *testing.T) {
+		src := `
+axiom entity: Type;
+axiom human: entity -> Type;
+theorem socrates: entity;
+theorem socrates_is_human: human socrates;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 4)
+		require.NoError(t, results[2].GetError())
+
+		badDecl, ok := results[3].(TypeDeclResult)
+		require.True(t, ok)
+		require.ErrorIs(t, badDecl.GetError(), ErrUnprovedTheorem)
+		require.Contains(t, badDecl.String(), "theorem socrates_is_human")
+		require.Contains(t, badDecl.String(), "ERROR")
+	})
+
+	t.Run("redeclaring an existing global is rejected", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem p: Type;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 2)
+		require.NoError(t, results[0].GetError())
+
+		dup, ok := results[1].(TypeDeclResult)
+		require.True(t, ok)
+		require.ErrorIs(t, dup.GetError(), ErrAlreadyDeclared)
+		var target AlreadyDeclaredError
+		require.ErrorAs(t, dup.GetError(), &target)
+		require.Equal(t, "p", target.Name)
+	})
+
 	t.Run("invalid type declaration is rejected and not added to context", func(t *testing.T) {
 		src := `
-entity: Type;
-socrates: entity;
-bad: socrates;
+axiom entity: Type;
+axiom socrates: entity;
+theorem bad: socrates;
 bad = socrates;
 `
 		exec := NewExecuter()
@@ -97,7 +237,7 @@ bad = socrates;
 		require.NoError(t, results[0].GetError())
 		require.NoError(t, results[1].GetError())
 
-		// `bad: socrates;` fails because socrates : entity, not Type, and ExecuteAll stops here.
+		// `theorem bad: socrates;` fails because socrates : entity, not Type, and ExecuteAll stops here.
 		badDecl, ok := results[2].(TypeDeclResult)
 		require.True(t, ok)
 		require.ErrorIs(t, badDecl.GetError(), typechecker.ErrInvalidType)
@@ -123,9 +263,9 @@ bad = socrates;
 
 	t.Run("value definition with wrong proof", func(t *testing.T) {
 		src := `
-p: Type;
-q: Type;
-bad: p -> q -> p;
+axiom p: Type;
+axiom q: Type;
+theorem bad: p -> q -> p;
 bad = l.x(l.y(y));
 `
 		exec := NewExecuter()
@@ -142,11 +282,12 @@ bad = l.x(l.y(y));
 		require.ErrorIs(t, badRes.GetError(), typechecker.ErrInvalidType)
 		require.NotNil(t, badRes.ExpectedType)
 		require.Contains(t, badRes.String(), "ERROR")
+		require.Equal(t, []string{"bad"}, exec.UnprovedTheorems())
 	})
 
 	t.Run("feed input parse error", func(t *testing.T) {
 		exec := NewExecuter()
-		err := exec.FeedInput(strings.NewReader("p : ->;"))
+		err := exec.FeedInput(strings.NewReader("axiom p : ->;"))
 		require.ErrorIs(t, err, parser.ErrUnexpectedToken)
 		require.Equal(t, 0, exec.inputCount)
 		require.False(t, exec.HasNext())
@@ -169,13 +310,13 @@ func TestExecuteFile(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "socrates.lofer")
 		content := `// Domain
-entity: Type;
-socrates: entity;
-human: entity -> Type;
-mortal: entity -> Type;
-all_humans_are_mortal: All.x: entity(human x -> mortal x);
-socrates_is_human: human socrates;
-socrates_is_mortal: mortal socrates;
+axiom entity: Type;
+axiom socrates: entity;
+axiom human: entity -> Type;
+axiom mortal: entity -> Type;
+axiom all_humans_are_mortal: All.x: entity(human x -> mortal x);
+axiom socrates_is_human: human socrates;
+theorem socrates_is_mortal: mortal socrates;
 socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 `
 		require.NoError(t, os.WriteFile(filePath, []byte(content), 0o600))
@@ -187,6 +328,24 @@ socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 		}
 	})
 
+	t.Run("file with unproved theorem fails at end", func(t *testing.T) {
+		filePath := filepath.Join(t.TempDir(), "unproved.lofer")
+		content := `
+axiom p: Type;
+theorem t1: p -> p;
+theorem t2: False;
+`
+		require.NoError(t, os.WriteFile(filePath, []byte(content), 0o600))
+
+		results := ExecuteFile(filePath)
+		require.Len(t, results, 4)
+		require.NoError(t, results[0].GetError())
+		require.NoError(t, results[1].GetError())
+		require.NoError(t, results[2].GetError())
+		require.ErrorIs(t, results[3].GetError(), ErrUnprovedTheorem)
+		require.Equal(t, "error: unproved theorem(s): t1, t2", results[3].String())
+	})
+
 	t.Run("missing file", func(t *testing.T) {
 		results := ExecuteFile(filepath.Join(t.TempDir(), "does_not_exist.lofer"))
 		require.Len(t, results, 1)
@@ -195,7 +354,7 @@ socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;
 
 	t.Run("file with syntax error", func(t *testing.T) {
 		filePath := filepath.Join(t.TempDir(), "bad.lofer")
-		require.NoError(t, os.WriteFile(filePath, []byte("x : (a -> b;"), 0o600))
+		require.NoError(t, os.WriteFile(filePath, []byte("axiom x : (a -> b;"), 0o600))
 
 		results := ExecuteFile(filePath)
 		require.Len(t, results, 1)

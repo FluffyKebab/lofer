@@ -13,6 +13,8 @@ const (
 	TokenIdent TokenType = "IDENT"
 
 	// Keywords
+	TokenAxiom    TokenType = "AXIOM"
+	TokenTheorem  TokenType = "THEOREM"
 	TokenUniverse TokenType = "TYPE"
 	TokenFalse    TokenType = "FALSE"
 	TokenAbsurd   TokenType = "ABSURD"
@@ -41,7 +43,9 @@ const (
 )
 
 var keywords = map[string]TokenType{
-	"Type":   TokenUniverse,
+	"axiom":   TokenAxiom,
+	"theorem": TokenTheorem,
+	"Type":    TokenUniverse,
 	"False":  TokenFalse,
 	"absurd": TokenAbsurd,
 	"Pi":     TokenPi,
