@@ -3,8 +3,8 @@ package parser
 import (
 	"fmt"
 
-	"lofer/lexer"
-	"lofer/typechecker"
+	"github.com/FluffyKebab/lofer/lexer"
+	"github.com/FluffyKebab/lofer/typechecker"
 )
 
 type expressionParser struct {

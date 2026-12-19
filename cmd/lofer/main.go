@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"lofer/executer"
+	"github.com/FluffyKebab/lofer/executer"
 )
 
 func main() {

@@ -1,6 +1,6 @@
 package parser
 
-import "lofer/typechecker"
+import "github.com/FluffyKebab/lofer/typechecker"
 
 type DeclKind string
 

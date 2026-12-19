@@ -1,4 +1,4 @@
-module lofer
+module github.com/FluffyKebab/lofer
 
 go 1.21.0
 

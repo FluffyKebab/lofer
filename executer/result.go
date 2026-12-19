@@ -3,8 +3,8 @@ package executer
 import (
 	"fmt"
 
-	"lofer/parser"
-	"lofer/typechecker"
+	"github.com/FluffyKebab/lofer/parser"
+	"github.com/FluffyKebab/lofer/typechecker"
 )
 
 type StatementResult interface {

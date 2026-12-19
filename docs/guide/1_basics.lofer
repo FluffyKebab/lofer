@@ -1,7 +1,7 @@
 // Chapter 1: Lofer Basics
 //
-// Every file in docs/guide/ is a runnable Lofer program — you can check
-// this one from the project root with:
+// Every file in docs/guide/ is a runnable Lofer program. You can run this 
+// file from the project root with:
 //
 //   go run ./cmd/lofer run -v docs/guide/1_basics.lofer
 //

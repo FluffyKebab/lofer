@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
-	"lofer/lexer"
-	"lofer/parser"
-	"lofer/typechecker"
+	"github.com/FluffyKebab/lofer/lexer"
+	"github.com/FluffyKebab/lofer/parser"
+	"github.com/FluffyKebab/lofer/typechecker"
 )
 
 type Executer struct {

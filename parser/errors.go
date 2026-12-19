@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"lofer/lexer"
+	"github.com/FluffyKebab/lofer/lexer"
 )
 
 var (

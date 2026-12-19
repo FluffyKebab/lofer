@@ -5,8 +5,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"lofer/lexer"
-	"lofer/typechecker"
+	"github.com/FluffyKebab/lofer/lexer"
+	"github.com/FluffyKebab/lofer/typechecker"
 )
 
 func parseExprString(t *testing.T, src string) typechecker.Expr {

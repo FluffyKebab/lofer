@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"lofer/parser"
-	"lofer/typechecker"
+	"github.com/FluffyKebab/lofer/parser"
+	"github.com/FluffyKebab/lofer/typechecker"
 )
 
 func TestExecuteIPLProgram(t *testing.T) {

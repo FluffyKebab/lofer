@@ -3,7 +3,7 @@ package parser
 import (
 	"fmt"
 
-	"lofer/lexer"
+	"github.com/FluffyKebab/lofer/lexer"
 )
 
 type Parser struct {
