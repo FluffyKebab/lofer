@@ -50,7 +50,7 @@ func (s Sigma) String() string {
 	if s.isDependent() {
 		first := fmt.Sprint(s.First)
 		switch s.First.(type) {
-		case Pi, Sigma, Sum, App, Lambda, Absurd:
+		case Pi, Sigma, Sum, App, Lambda, Let, Absurd:
 			first = "(" + first + ")"
 		}
 		return fmt.Sprintf("Sigma: %s(%v)", first, s.Second)
@@ -66,7 +66,7 @@ func (s Sigma) String() string {
 		if !f.isDependent() {
 			first = "(" + first + ")"
 		}
-	case Lambda, Sum:
+	case Lambda, Let, Sum:
 		first = "(" + first + ")"
 	}
 
@@ -81,7 +81,7 @@ func (s Sigma) String() string {
 		if !sec.isDependent() {
 			second = "(" + second + ")"
 		}
-	case Lambda, Sum:
+	case Lambda, Let, Sum:
 		second = "(" + second + ")"
 	}
 

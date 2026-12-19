@@ -151,7 +151,7 @@ func (a Absurd) Equals(other Expr) bool {
 func (a Absurd) String() string {
 	proof := fmt.Sprint(a.Proof)
 	switch a.Proof.(type) {
-	case App, Lambda, Pi, Sigma, Sum, Absurd:
+	case App, Lambda, Let, Pi, Sigma, Sum, Absurd:
 		proof = "(" + proof + ")"
 	}
 

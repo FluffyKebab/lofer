@@ -46,7 +46,7 @@ func (s Sum) String() string {
 		if !l.isDependent() {
 			left = "(" + left + ")"
 		}
-	case Lambda, Sum:
+	case Lambda, Let, Sum:
 		left = "(" + left + ")"
 	}
 
@@ -56,7 +56,7 @@ func (s Sum) String() string {
 		if !r.isDependent() {
 			right = "(" + right + ")"
 		}
-	case Lambda:
+	case Lambda, Let:
 		right = "(" + right + ")"
 	}
 

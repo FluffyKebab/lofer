@@ -1,6 +1,6 @@
 // Intuitionistic Propositional Logic (IPL) in Lofer
 //
-// To run this file: go run ./cmd/lofer run -v docs/examples/ipl.lofer
+// To run this file: go run ./cmd/lofer run -v docs/examples/1_ipl.lofer
 //
 // Lofer is based on the Curry-Howard correspondence:
 //   - Propositions are types.
@@ -25,6 +25,10 @@
 //   f x           apply function `f` to `x` (`f x y` means `(f x) y`)
 //   p -> q -> r   right-associative: means `p -> (q -> r)` (multi-argument function by curing)
 //
+// Local bindings inside expressions:
+//   let x = expr; body      bind `x` to an intermediate proof/value (type inferred)
+//   let x: T = expr; body   same, with an explicit type `T` (required for `l`, `inl`, `inr`, pairs, `case`, `absurd`)
+//
 // Precedence (tightest to loosest): application (`f x`) > `&&` > `||` > `->`.
 
 // By the correspondence, atomic propositions are types:
@@ -47,7 +51,10 @@ imp_intro = l.vp vp;
 
 // Elimination: apply a function (p -> q) to a proof of p.
 theorem imp_elim: (p -> q) -> p -> q;
-imp_elim = l.p_to_q l.vp p_to_q vp;
+imp_elim =
+    l.p_to_q 
+        l.vp 
+            p_to_q vp;
 
 // --- Conjunction (&&) ---
 
@@ -108,12 +115,19 @@ theorem conclusion: p -> v;
 conclusion =
     // Assume p (bound as vp); goal is now v.
     l.vp
+        // Derive r step-by-step using local let bindings.
+        let pq: p || q = inl vp;
+        let rs = p1 pq;
+        let vr = fst rs;
+
         // Split on p3 : t || v and produce v in both branches.
         case(
             p3,
 
-            // Branch 1 (vt : t): derive r from p1 (inl vp), then False via p2, then v via absurd.
-            l.vt absurd ((p2 fst (p1 inl vp)) vt),
+            // Branch 1 (vt : t): r and (r -> t -> False) give False, then absurd proves v.
+            l.vt
+                let bot = (p2 vr) vt;
+                absurd bot,
 
             // Branch 2 (vv : v): we already have v.
             l.vv vv

@@ -50,7 +50,7 @@ func (p Pi) String() string {
 	if p.isDependent() {
 		domain := fmt.Sprint(p.Domain)
 		switch p.Domain.(type) {
-		case Pi, Sigma, Sum, App, Lambda, Absurd:
+		case Pi, Sigma, Sum, App, Lambda, Let, Absurd:
 			domain = "(" + domain + ")"
 		}
 		return fmt.Sprintf("Pi: %s(%v)", domain, p.Codomain)
@@ -62,7 +62,7 @@ func (p Pi) String() string {
 		if !d.isDependent() {
 			domain = "(" + domain + ")"
 		}
-	case Lambda:
+	case Lambda, Let:
 		domain = "(" + domain + ")"
 	}
 
@@ -180,13 +180,13 @@ func (l App) Equals(other Expr) bool {
 func (a App) String() string {
 	fn := fmt.Sprint(a.Fn)
 	switch a.Fn.(type) {
-	case Lambda, Pi, Sigma, Sum, Absurd:
+	case Lambda, Let, Pi, Sigma, Sum, Absurd:
 		fn = "(" + fn + ")"
 	}
 
 	arg := fmt.Sprint(a.Argument)
 	switch a.Argument.(type) {
-	case App, Lambda, Pi, Sigma, Sum, Absurd:
+	case App, Lambda, Let, Pi, Sigma, Sum, Absurd:
 		arg = "(" + arg + ")"
 	}
 

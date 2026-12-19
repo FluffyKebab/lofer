@@ -19,6 +19,16 @@ func shift(amount, cutoff int, e Expr) Expr {
 			First:  shift(amount, cutoff, v.First),
 			Second: shift(amount, cutoff+1, v.Second),
 		}
+	case Let:
+		var shiftedType Expr
+		if v.Type != nil {
+			shiftedType = shift(amount, cutoff, v.Type)
+		}
+		return Let{
+			Type:  shiftedType,
+			Value: shift(amount, cutoff, v.Value),
+			Body:  shift(amount, cutoff+1, v.Body),
+		}
 	}
 
 	return e.MapSubExprs(func(sub Expr) Expr {
@@ -48,6 +58,16 @@ func subst(target int, val Expr, e Expr) Expr {
 			First:  subst(target, val, v.First),
 			Second: subst(target+1, shift(1, 0, val), v.Second),
 		}
+	case Let:
+		var substType Expr
+		if v.Type != nil {
+			substType = subst(target, val, v.Type)
+		}
+		return Let{
+			Type:  substType,
+			Value: subst(target, val, v.Value),
+			Body:  subst(target+1, shift(1, 0, val), v.Body),
+		}
 	}
 
 	return e.MapSubExprs(func(sub Expr) Expr {
@@ -69,6 +89,8 @@ func usesVar(target int, e Expr) bool {
 		return usesVar(target, v.Domain) || usesVar(target+1, v.Codomain)
 	case Sigma:
 		return usesVar(target, v.First) || usesVar(target+1, v.Second)
+	case Let:
+		return usesVar(target, v.Type) || usesVar(target, v.Value) || usesVar(target+1, v.Body)
 	}
 
 	found := false

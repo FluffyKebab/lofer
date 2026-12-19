@@ -141,6 +141,7 @@ func canStartAtom(typ lexer.TokenType) bool {
 		lexer.TokenIdent,
 		lexer.TokenLParen,
 		lexer.TokenLambda,
+		lexer.TokenLet,
 		lexer.TokenPi,
 		lexer.TokenSigma,
 		lexer.TokenFst,
@@ -179,6 +180,9 @@ func (p *expressionParser) parseAtom(vt *variableTracker) (typechecker.Expr, err
 
 	case lexer.TokenLambda:
 		return p.parseLambda(vt)
+
+	case lexer.TokenLet:
+		return p.parseLet(vt)
 
 	case lexer.TokenPi:
 		return p.parseDependentBinder(vt, true)
@@ -286,6 +290,52 @@ func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, e
 	}
 
 	return typechecker.Lambda{Body: body}, nil
+}
+
+// parseLet parses `let <ident> [: <type>] = <value>; <body>`.
+func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, error) {
+	p.next() // consume 'let'
+
+	nameTok, err := p.expect(lexer.TokenIdent)
+	if err != nil {
+		return nil, err
+	}
+
+	var varType typechecker.Expr
+	if p.peek().Type == lexer.TokenColon {
+		p.next() // consume ':'
+		varType, err = p.parseExpr(vt)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err := p.expect(lexer.TokenAssign); err != nil {
+		return nil, err
+	}
+
+	value, err := p.parseExpr(vt)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := p.expect(lexer.TokenSemicolon); err != nil {
+		return nil, err
+	}
+
+	vt.bindVariable(nameTok.Literal)
+	defer vt.unbindVariable()
+
+	body, err := p.parseExpr(vt)
+	if err != nil {
+		return nil, err
+	}
+
+	return typechecker.Let{
+		Type:  varType,
+		Value: value,
+		Body:  body,
+	}, nil
 }
 
 // parseDependentBinder parses `Pi.<ident>: <domain>(<body>)` / `All.<ident>: <domain>(<body>)`

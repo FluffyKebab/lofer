@@ -120,6 +120,73 @@ func TestExpressionParserConstructs(t *testing.T) {
 			},
 		},
 		{
+			"untyped let",
+			"let x = A; x",
+			typechecker.Let{Value: A, Body: v0},
+		},
+		{
+			"typed let",
+			"let f: A -> B = l.x x; f A",
+			typechecker.Let{
+				Type:  typechecker.Pi{Domain: A, Codomain: B},
+				Value: typechecker.Lambda{Body: v0},
+				Body:  typechecker.App{Fn: v0, Argument: A},
+			},
+		},
+		{
+			"nested let",
+			"let x = A; let y = f x; g x y",
+			typechecker.Let{
+				Value: A,
+				Body: typechecker.Let{
+					Value: typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: v0},
+					Body: typechecker.App{
+						Fn:       typechecker.App{Fn: typechecker.Atom{Name: "g"}, Argument: v1},
+						Argument: v0,
+					},
+				},
+			},
+		},
+		{
+			"let inside lambda and case",
+			"l.p let q = f p; case(q, l.a let b = g a; inr b, l.c inl c)",
+			typechecker.Lambda{
+				Body: typechecker.Let{
+					Value: typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: v0},
+					Body: typechecker.Case{
+						Scrutinee: v0,
+						LeftBranch: typechecker.Lambda{
+							Body: typechecker.Let{
+								Value: typechecker.App{Fn: typechecker.Atom{Name: "g"}, Argument: v0},
+								Body:  typechecker.Inr{Value: v0},
+							},
+						},
+						RightBranch: typechecker.Lambda{
+							Body: typechecker.Inl{Value: v0},
+						},
+					},
+				},
+			},
+		},
+		{
+			"let non-recursive shadowing outer variable",
+			"l.x let x = f x; x",
+			typechecker.Lambda{
+				Body: typechecker.Let{
+					Value: typechecker.App{Fn: typechecker.Atom{Name: "f"}, Argument: v0},
+					Body:  v0,
+				},
+			},
+		},
+		{
+			"parenthesized let as function argument",
+			"f (let x = A; x)",
+			typechecker.App{
+				Fn:       typechecker.Atom{Name: "f"},
+				Argument: typechecker.Let{Value: A, Body: v0},
+			},
+		},
+		{
 			"dependent Pi with All shifts RHS of ->",
 			"All.x: entity(human x -> mortal x)",
 			typechecker.Pi{
@@ -263,6 +330,12 @@ func TestExpressionParserErrors(t *testing.T) {
 		{"lambda missing ident", "l.(x)"},
 		{"lambda missing body", "l.x"},
 		{"lambda missing rparen", "l.x(x"},
+		{"let missing ident", "let = A; A"},
+		{"let missing assign", "let x A; x"},
+		{"let missing type after colon", "let x: = A; x"},
+		{"let missing value", "let x = ; x"},
+		{"let missing semicolon", "let x = A x"},
+		{"let missing body", "let x = A;"},
 		{"pi missing dot", "All x: D(P x)"},
 		{"pi missing ident", "All.: D(P x)"},
 		{"pi missing colon", "All.x D(P x)"},

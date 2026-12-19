@@ -361,3 +361,78 @@ theorem t2: False;
 		require.ErrorIs(t, results[0].GetError(), parser.ErrUnexpectedToken)
 	})
 }
+
+func TestExecuteLetExpressions(t *testing.T) {
+	t.Run("typed and untyped let in IPL proof", func(t *testing.T) {
+		src := `
+axiom p: Type;
+axiom q: Type;
+axiom r: Type;
+axiom s: Type;
+axiom t: Type;
+axiom v: Type;
+
+axiom p1: (p || q) -> (r && s);
+axiom p2: r -> (t -> False);
+axiom p3: t || v;
+
+theorem conclusion: p -> v;
+conclusion =
+	l.vp
+		let pq: p || q = inl vp;
+		let rs = p1 pq;
+		let vr = fst rs;
+		case(
+			p3,
+			l.vt
+				let bot = (p2 vr) vt;
+				absurd bot,
+			l.vv vv
+		);
+
+theorem local_fn: p -> p;
+local_fn =
+	l.vp
+		let id: p -> p = l.x x;
+		id vp;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 13)
+		for i, res := range results {
+			require.NoError(t, res.GetError(), "statement %d: %s", i, res)
+		}
+		require.Empty(t, exec.UnprovedTheorems())
+	})
+
+	t.Run("unproved theorem referenced inside let is rejected", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem helper: p;
+theorem main: p;
+main = let x = helper; x;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 4)
+		require.ErrorIs(t, results[3].GetError(), ErrUnprovedTheorem)
+	})
+
+	t.Run("untyped let with check-only value errors", func(t *testing.T) {
+		src := `
+axiom p: Type;
+theorem bad: p -> p;
+bad = l.vp let id = l.x x; id vp;
+`
+		exec := NewExecuter()
+		require.NoError(t, exec.FeedInput(strings.NewReader(src)))
+
+		results := exec.ExecuteAll()
+		require.Len(t, results, 3)
+		require.ErrorIs(t, results[2].GetError(), typechecker.ErrCannotInfer)
+	})
+}
