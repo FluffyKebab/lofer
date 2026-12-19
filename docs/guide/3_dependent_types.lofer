@@ -1,0 +1,102 @@
+// Chapter 3: Dependent Types (Draft)
+//
+// Run this file with:
+//   go run ./cmd/lofer run -v docs/guide/3_dependent_types.lofer
+//
+// So far, functions could take values and return values, but the *return type*
+// was always fixed ahead of time. With dependent types, the return type of a
+// function can depend on the value given as the argument:
+//
+//   Pi.x: Domain (Codomain)    Dependent function — the return type `Codomain`
+//                              can mention the argument `x`.
+//
+// The same idea can be applied to pair types:
+//
+//   Sigma.x: First (Second)    Dependent pair — the type `Second` of the second
+//                              element can mention the first element `x`.
+//
+// In fact, `->` and `&&` from the previous chapters are just special cases of
+// `Pi` and `Sigma` where the second part does not mention `x`.
+
+axiom p: Type;
+axiom q: Type;
+axiom r: Type;
+
+// ============================================================================
+// 1. The Pi Type (`Pi.x: Domain (Codomain)`)
+// ============================================================================
+//
+// Because types themselves have type `Type`, a `Pi` function can take a *type*
+// as an argument and use it in the rest of its signature. That can be used for
+// polymorphism. 
+
+// A single identity function that works for ANY type `A`:
+
+theorem id: Pi.A: Type (A -> A);
+id = l.A l.x x;
+
+// Calling `id` on a specific type `p` specializes it to `p -> p`:
+
+theorem id_p: p -> p;
+id_p = id p;
+
+// Polymorphic function application: for any types `A` and `B`, given
+// `f: A -> B` and `x: A`, return `f x: B`.
+
+theorem apply: Pi.A: Type (Pi.B: Type ((A -> B) -> A -> B));
+apply = l.A l.B l.f l.x f x;
+
+// Type families are just functions from `Type` to `Type` (`Type -> Type`).
+// Note: when a `Pi` domain is a compound type like `Type -> Type`, wrap the
+// domain in parentheses so Lofer can tell where the domain ends and the body
+// `(...)` begins.
+
+theorem apply_family: Pi.A: Type (Pi.F: (Type -> Type) (Type));
+apply_family = l.A l.F (F A);
+
+// Polymorphic identity over any type family `F`:
+
+theorem id_family: Pi.A: Type (Pi.F: (Type -> Type) (F A -> F A));
+id_family = l.A l.F l.x x;
+
+// ============================================================================
+// 2. The Sigma Type (`Sigma.x: First (Second)`)
+// ============================================================================
+//
+// A dependent pair `(a, b)` of type `Sigma.x: First (Second)` bundles a value
+// `a: First` together with a value `b` whose type depends on `a`.
+
+// Example A: bundle *some* type `A` together with a value of that type `A`.
+axiom p_val: p;
+
+theorem some_typed_value: Sigma.A: Type (A);
+some_typed_value = (p, p_val);
+
+// If we have a value of another type, we can construct another value of the
+// same type `Sigma.A: Type (A)`:
+
+axiom q_val: q;
+some_typed_value = (q, q_val);
+
+// Example B: bundle a value with a property (predicate) about that exact value.
+
+axiom Nat: Type;
+axiom zero: Nat;
+axiom is_even: Nat -> Type;
+axiom zero_is_even: is_even zero;
+
+theorem an_even_nat: Sigma.n: Nat (is_even n);
+an_even_nat = (zero, zero_is_even);
+
+// Extracting values still uses `fst` and `snd` — and notice how `snd`'s type
+// automatically refers to `fst an_even_nat`!
+
+theorem the_nat: Nat;
+the_nat = fst an_even_nat;
+
+theorem the_nat_is_even: is_even (fst an_even_nat);
+the_nat_is_even = snd an_even_nat;
+
+// Next up: docs/guide/4_fol.lofer — using Pi and Sigma as quantifiers in
+// First-Order Logic.
+

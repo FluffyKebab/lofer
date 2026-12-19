@@ -1,0 +1,165 @@
+// Chapter 1: Lofer Basics
+//
+// Every file in docs/guide/ is a runnable Lofer program — you can check
+// this one from the project root with:
+//
+//   go run ./cmd/lofer run -v docs/guide/1_basics.lofer
+//
+// You can also experiment interactively in the REPL:
+//
+//   go run ./cmd/lofer repl
+//
+// In this chapter we will treat Lofer like a small typed language based on
+// lambda calculus. In Chapter 2, we will see how these exact same types and
+// values double as logical propositions and proofs.
+
+// ============================================================================
+// 1. Types, Values, Axioms, and Theorems
+// ============================================================================
+//
+// Everything in Lofer has a type, and statements end with `;`:
+//
+//   axiom name: expr;    Assume `name` exists with the given type.
+//   theorem name: expr;  Declare that `name` has the given type. Before the
+//                        theorem can be used, we must give it a valid value.
+//   name = expr;         Provide the value and type-check it.
+//
+// Even types themselves have a type: `Type`. Let's assume a few simple types:
+
+axiom Int: Type;
+axiom Bool: Type;
+axiom String: Type;
+
+axiom zero: Int;
+axiom is_zero: Int -> Bool;
+axiom bool_to_string: Bool -> String;
+
+// A `theorem` is like a promise: we declare its type first, then give a value
+// matching that type with `=`. Lofer checks that the value has the right type.
+
+theorem zero_copy: Int;
+zero_copy = zero;
+
+// Function application is written with a space: `f x`.
+
+theorem zero_is_zero: Bool;
+zero_is_zero = is_zero zero;
+
+// Application associates to the left, so `f x y` means `(f x) y`.
+// When passing a compound expression as an argument, wrap it in parentheses:
+
+theorem zero_as_string: String;
+zero_as_string = bool_to_string (is_zero zero);
+
+// ============================================================================
+// 2. Functions (Lambdas and Currying)
+// ============================================================================
+//
+// A function type is written `A -> B`.
+// To create a function value, use a lambda: `l.<param> <body>`.
+// Notice there are no parentheses required around the body — it extends as far
+// right as possible.
+
+// The identity function on Int: takes `x` and returns `x`.
+
+theorem id_int: Int -> Int;
+id_int = l.x x;
+
+// Multi-argument functions use currying: `A -> B -> C` means `A -> (B -> C)`,
+// a function that takes an `A` and returns a function from `B` to `C`.
+
+theorem always_first: Int -> Bool -> Int;
+always_first = l.n l.b n;
+
+// We can call `always_first` with two arguments in a row:
+
+theorem still_zero: Int;
+still_zero = always_first zero zero_is_zero;
+
+// Higher-order functions work the same way — pass a function as an argument:
+
+theorem apply_int_to_bool: (Int -> Bool) -> Int -> Bool;
+apply_int_to_bool = l.fn l.n fn n;
+
+// ============================================================================
+// 3. Pairs (`&&`)
+// ============================================================================
+//
+// The pair type `A && B` holds both an `A` and a `B`.
+//   - Build a pair with `(a, b)`
+//   - Extract the first value with `fst`
+//   - Extract the second value with `snd`
+
+theorem make_pair: Int -> Bool -> Int && Bool;
+make_pair = l.n l.b (n, b);
+
+theorem first_of_pair: Int && Bool -> Int;
+first_of_pair = l.pair fst pair;
+
+theorem swap_pair: Int && Bool -> Bool && Int;
+swap_pair = l.pair (snd pair, fst pair);
+
+// ============================================================================
+// 4. Tagged Choices / Sums (`||`)
+// ============================================================================
+//
+// The sum type `A || B` holds EITHER an `A` OR a `B`.
+//   - Tag a left value with `inl a`
+//   - Tag a right value with `inr b`
+//   - Handle both possibilities with `case(value, left_fn, right_fn)`
+
+theorem wrap_int: Int -> Int || Bool;
+wrap_int = l.n inl n;
+
+theorem wrap_bool: Bool -> Int || Bool;
+wrap_bool = l.b inr b;
+
+// `case` takes a sum value and two functions that produce the same result type:
+theorem swap_choice: Int || Bool -> Bool || Int;
+swap_choice =
+    l.choice
+        case(
+            choice,
+            l.n inr n,
+            l.b inl b
+        );
+
+// ============================================================================
+// 5. Local Bindings (`let`)
+// ============================================================================
+//
+// Deeply nested expressions get hard to read quickly. You can name
+// intermediate values inside any expression using `let`:
+//
+//   let x = expr; body      Type of `expr` is inferred automatically.
+//   let x: T = expr; body   Explicit type `T` (needed when `expr` is a lambda,
+//                           pair, `inl`, `inr`, `case`, or `absurd`).
+
+theorem describe_zero: String;
+describe_zero =
+    let flag = is_zero zero;
+    let text = bool_to_string flag;
+    text;
+
+// Here we give an explicit type annotation because `l.x x` and `inl zero`
+// need an expected type for Lofer to check them against:
+
+theorem let_with_annotations: Int || Bool;
+let_with_annotations =
+    let id: Int -> Int = l.x x;
+    let wrapped: Int || Bool = inl (id zero);
+    wrapped;
+
+// ============================================================================
+// 6. Operator Precedence Quick Reference
+// ============================================================================
+//
+// From tightest to loosest:
+//   1. Function application (`f x`)
+//   2. `&&` (right-associative: `A && B && C` means `A && (B && C)`)
+//   3. `||` (right-associative)
+//   4. `->` (right-associative: `A -> B -> C` means `A -> (B -> C)`)
+//   5. `l.x ...` and `let x = ...; ...` extend as far right as possible.
+//
+// Next up: docs/guide/2_ipl.lofer — turning types and functions into logic.
+

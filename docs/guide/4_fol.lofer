@@ -1,0 +1,137 @@
+// Chapter 4: First-Order Logic (FOL) (Draft)
+//
+// Run this file with:
+//   go run ./cmd/lofer run -v docs/guide/4_fol.lofer
+//
+// In Chapter 2 we saw how `->` and `&&` correspond to implication and
+// conjunction. With dependent types from Chapter 3, Curry-Howard extends all
+// the way to First-Order Logic quantifiers:
+//
+//   All.x: D (P x)    Universal ("for all x in D, P(x)")  — alias for `Pi`
+//   Ex.x: D (P x)     Existential ("there exists x in D   — alias for `Sigma`
+//                     such that P(x)"; also `Exist`)
+//
+// Predicates over a domain `D` are simply functions `D -> Type` that map each
+// object to a proposition about that object.
+
+// ============================================================================
+// 1. Universal Quantification (`All`): The Socrates Example
+// ============================================================================
+//
+// A classic syllogism:
+//   - All humans are mortal.
+//   - Socrates is human.
+//   - Therefore, Socrates is mortal.
+
+// Domain of discourse and an individual in it:
+axiom entity: Type;
+axiom socrates: entity;
+
+// Predicates over entities:
+axiom human: entity -> Type;
+axiom mortal: entity -> Type;
+
+// Premises:
+axiom all_humans_are_mortal: All.x: entity (human x -> mortal x);
+axiom socrates_is_human: human socrates;
+
+// Proof: specialize `all_humans_are_mortal` to `socrates`, then apply it to
+// `socrates_is_human`!
+theorem socrates_is_mortal: mortal socrates;
+socrates_is_mortal = all_humans_are_mortal socrates socrates_is_human;
+
+// ============================================================================
+// 2. Existential Quantification (`Ex` / `Exist`)
+// ============================================================================
+
+// Introduction: to prove "there exists a mortal entity", provide a concrete
+// witness (`socrates`) paired with a proof that it satisfies `mortal`:
+
+theorem someone_is_mortal: Ex.x: entity (mortal x);
+someone_is_mortal = (socrates, socrates_is_mortal);
+
+// Elimination: if we know *someone* is human (without knowing who), we can
+// project out the anonymous witness with `fst` and its proof with `snd`:
+
+axiom some_human: Ex.x: entity (human x);
+
+theorem some_human_is_mortal: Ex.x: entity (mortal x);
+some_human_is_mortal = (
+    fst some_human,
+    all_humans_are_mortal (fst some_human) (snd some_human)
+);
+
+// We can also state existential elimination as a general theorem: if ANY
+// witness `x` with `P x` is enough to prove `Q`, then `Ex.x: entity (P x)`
+// proves `Q`.
+
+theorem ex_elim:
+    All.P: (entity -> Type) ( // For all predicates `P`:
+        All.Q: Type (         // For all propositions `Q`:
+            // If `P x -> Q` for all `x`, and there exists an `x` with `P x`,
+            // then `Q` holds.
+            (All.x: entity (P x -> Q)) -> Ex.x: entity (P x) -> Q
+        )
+    );
+
+ex_elim =
+    l.P l.Q l.use_witness l.exists
+        use_witness (fst exists) (snd exists);
+
+// ============================================================================
+// 3. Worked Example: The Chess Club Puzzle (Classical Logic)
+// ============================================================================
+//
+// Problem:
+//   Elena, Markus, and Nora are members of the Chess Club.
+//   Every Chess Club member who does not play blitz plays classical chess.
+//   Anyone who plays classical chess enjoys long games.
+//   Markus does not enjoy long games.
+//   Elena plays blitz.
+//
+// Question: Does Markus play blitz?
+
+axiom elena: entity;
+axiom markus: entity;
+axiom nora: entity;
+
+axiom member: entity -> Type;
+axiom blitz: entity -> Type;
+axiom classical: entity -> Type;
+axiom like_long: entity -> Type;
+
+axiom elena_is_member: member elena;
+axiom markus_is_member: member markus;
+axiom nora_is_member: member nora;
+axiom elena_plays_blitz: blitz elena;
+axiom markus_does_not_like_long_games: like_long markus -> False;
+
+axiom all_members_who_do_not_play_blitz_play_classical:
+    All.x: entity ((member x && (blitz x -> False)) -> classical x);
+
+axiom play_classical_likes_long_games:
+    All.x: entity (classical x -> like_long x);
+
+// To prove `blitz markus` by contradiction ("assume Markus does NOT play blitz
+// and derive False"), we need classical double-negation elimination `¬¬A -> A`.
+// Lofer is intuitionistic by default, so we introduce it as an axiom:
+
+axiom dn_elim: All.A: Type (((A -> False) -> False) -> A);
+
+theorem markus_plays_blitz: blitz markus;
+markus_plays_blitz =
+    // Apply double-negation elimination to `blitz markus`: it suffices to show
+    // that assuming `not_blitz : blitz markus -> False` leads to `False`.
+    dn_elim (blitz markus) (
+        l.not_blitz
+            let member_and_not_blitz: member markus && (blitz markus -> False) =
+                (markus_is_member, not_blitz);
+            let plays_classical =
+                all_members_who_do_not_play_blitz_play_classical
+                    markus
+                    member_and_not_blitz;
+            let likes_long =
+                play_classical_likes_long_games markus plays_classical;
+            markus_does_not_like_long_games likes_long
+    );
+

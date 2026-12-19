@@ -1,0 +1,168 @@
+// Chapter 2: Intuitionistic Propositional Logic (IPL)
+//
+// Run this file with:
+//   go run ./cmd/lofer run -v docs/guide/2_ipl.lofer
+//
+// By the Curry-Howard correspondence, type checking is equivalent to proof
+// checking:
+//
+//   - Propositions are types.
+//   - Proofs are values of those types.
+//   - Checking a proof is the exact same thing as type-checking a value.
+//
+// That means every construct in Chapter 1 already corresponds to a logical
+// connective:
+//
+//   p -> q   Implication ("if p then q") = function from a proof of p to q
+//   p && q   Conjunction ("p and q")     = pair of proofs of p and q
+//   p || q   Disjunction ("p or q")      = choice of a proof of p or q
+//   False    Contradiction               = the empty type with no values
+//
+// Negation ("not p", traditionally written ¬p) is simply `p -> False`.
+// Assuming `p` leads to a contradiction — or more concretely, there exists a
+// function from the type `p` to a type without any inhabitants. That can only
+// be the case if `p` also has no inhabitants, meaning there is no proof of `p`.
+
+// Let's declare a handful of atomic propositions (each is just a `Type`):
+
+axiom p: Type;
+axiom q: Type;
+axiom r: Type;
+axiom s: Type;
+axiom t: Type;
+axiom v: Type;
+
+// We consider the proposition (type) `p` true if we can find an inhabitant
+// (proof) of that type.
+
+// Below are all the basic introduction ("how to prove it") and elimination
+// ("how to use it") rules of Intuitionistic Propositional Logic.
+
+// ============================================================================
+// 1. Implication (`->`)
+// ============================================================================
+
+// Introduction: to prove `p -> p`, assume a proof `vp` of `p` with a lambda
+// and hand it right back.
+
+theorem imp_intro: p -> p;
+imp_intro = l.vp vp;
+
+// Elimination (modus ponens): if you have a proof of `p -> q` and a proof of
+// `p`, simply apply the function to get a proof of `q`.
+
+theorem imp_elim: (p -> q) -> p -> q;
+imp_elim = l.p_to_q l.vp p_to_q vp;
+
+// ============================================================================
+// 2. Conjunction (`&&`)
+// ============================================================================
+
+// Introduction: to prove `p && q`, combine a proof of `p` and a proof of `q`
+// into a pair.
+
+theorem and_intro: p -> q -> p && q;
+and_intro = l.vp l.vq (vp, vq);
+
+// Elimination: from a proof of `p && q`, project out whichever half you need
+// using `fst` or `snd`.
+
+theorem and_elim_left: p && q -> p;
+and_elim_left = l.pq fst pq;
+
+theorem and_elim_right: p && q -> q;
+and_elim_right = l.pq snd pq;
+
+// ============================================================================
+// 3. Disjunction (`||`)
+// ============================================================================
+
+// Introduction: to prove `p || q`, you only need a proof of one side — tag it
+// with `inl` (left) or `inr` (right).
+
+theorem or_intro_left: p -> p || q;
+or_intro_left = l.vp inl vp;
+
+theorem or_intro_right: q -> p || q;
+or_intro_right = l.vq inr vq;
+
+// Elimination (proof by cases): if both `p` and `q` imply `r`, then knowing
+// `p || q` is enough to prove `r` using `case`.
+
+theorem or_elim: (p -> r) -> (q -> r) -> p || q -> r;
+or_elim = l.pr l.qr l.pq case(pq, pr, qr);
+
+// ============================================================================
+// 4. False and Negation (`p -> False`)
+// ============================================================================
+//
+// `False` has no introduction rule — you cannot build a contradiction out of
+// thin air.
+
+// Elimination (ex falso quodlibet): once you *do* have a proof of `False`,
+// `absurd` lets you prove any proposition `p`.
+
+theorem false_elim: False -> p;
+false_elim = l.bot absurd bot;
+
+// Negation elimination (principle of explosion): `p` and `¬p` together
+// produce `False`, which proves anything.
+
+theorem not_elim: p -> (p -> False) -> q;
+not_elim = l.vp l.np absurd (np vp);
+
+// Double negation introduction: if `p` holds, then assuming `¬p` leads to a
+// contradiction (`p -> ¬¬p`).
+// (Note: the reverse direction `¬¬p -> p` is NOT provable in intuitionistic
+// logic, but we'll see how to assume it in Chapter 4.)
+
+theorem double_neg_intro: p -> ((p -> False) -> False);
+double_neg_intro = l.vp l.np np vp;
+
+// ============================================================================
+// 5. Worked Example
+// ============================================================================
+//
+// Let's put these rules together on a small argument:
+//
+//   Premises:
+//     1. (p || q) -> (r && s)
+//     2. r -> ¬t
+//     3. t || v
+//   Conclusion:
+//     p -> v
+
+axiom p1: (p || q) -> (r && s);
+axiom p2: r -> (t -> False);
+axiom p3: t || v;
+
+theorem conclusion: p -> v;
+conclusion =
+    // Assume `p` (bound as `vp`); our remaining goal is `v`.
+    l.vp
+        // Step 1: derive `r` from `vp` and `p1`.
+        // Because we have a proof of `p`, we can derive a proof of `p || q`:
+        let p_or_q: p || q = inl vp;
+
+        // The first premise can now give us a proof of `r && s`:
+        let r_and_s = p1 p_or_q;
+
+        // Because we know `r && s`, we know `r`:
+        let vr = fst r_and_s;
+
+        // Step 2: split on `p3 : t || v` and produce `v` in both cases.
+        case(
+            p3,
+
+            // Case `t`: combine `r` and `t` with `p2` to get `False`, then
+            // prove `v`:
+            l.vt
+                let bot = (p2 vr) vt;
+                absurd bot,
+
+            // Case `v`: we already have `v`:
+            l.vv vv
+        );
+
+// Next up: docs/guide/3_dependent_types.lofer
+
