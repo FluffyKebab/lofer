@@ -8,37 +8,45 @@ import (
 )
 
 type expressionParser struct {
-	tokens []lexer.Token
-	pos    int
+	l  *lexer.Lexer
+	vt *variableTracker
 }
 
-func newExpressionParser(tokens []lexer.Token) *expressionParser {
-	return &expressionParser{
-		tokens: tokens,
-		pos:    0,
-	}
-}
-
-// parse parses the entire token slice as a single expression, verifying no trailing tokens remain.
-func (p *expressionParser) parse(vt *variableTracker) (typechecker.Expr, error) {
+func newExpressionParser(l *lexer.Lexer, vt *variableTracker) *expressionParser {
 	if vt == nil {
 		vt = newVariableTracker()
 	}
 
-	if p.peek().Type == lexer.TokenEOF {
+	return &expressionParser{
+		l:  l,
+		vt: vt,
+	}
+}
+
+// parse parses the entire input stream as a single expression, verifying no trailing tokens remain.
+func (p *expressionParser) parse() (typechecker.Expr, error) {
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenEOF {
 		return nil, ParseError{
-			Token:   p.peek(),
+			Token:   tok,
 			Message: "empty expression",
 			Cause:   ErrEmptyExpression,
 		}
 	}
 
-	expr, err := p.parseExpr(vt)
+	expr, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
 
-	if tok := p.peek(); tok.Type != lexer.TokenEOF {
+	tok, err = p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type != lexer.TokenEOF {
 		return nil, ParseError{
 			Token:   tok,
 			Message: fmt.Sprintf("unexpected trailing token %s", tok),
@@ -49,23 +57,29 @@ func (p *expressionParser) parse(vt *variableTracker) (typechecker.Expr, error) 
 	return expr, nil
 }
 
-func (p *expressionParser) parseExpr(vt *variableTracker) (typechecker.Expr, error) {
-	return p.parseArrow(vt)
+func (p *expressionParser) parseExpr() (typechecker.Expr, error) {
+	return p.parseArrow()
 }
 
 // parseArrow parses right-associative implication: a -> b.
-func (p *expressionParser) parseArrow(vt *variableTracker) (typechecker.Expr, error) {
-	left, err := p.parseOr(vt)
+func (p *expressionParser) parseArrow() (typechecker.Expr, error) {
+	left, err := p.parseOr()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.peek().Type == lexer.TokenArrow {
-		p.next()
-		vt.bindAnonymous()
-		defer vt.unbindVariable()
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenArrow {
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		p.vt.bindAnonymous()
+		defer p.vt.unbindVariable()
 
-		right, err := p.parseArrow(vt)
+		right, err := p.parseArrow()
 		if err != nil {
 			return nil, err
 		}
@@ -76,15 +90,21 @@ func (p *expressionParser) parseArrow(vt *variableTracker) (typechecker.Expr, er
 }
 
 // parseOr parses right-associative disjunction / sum: a || b.
-func (p *expressionParser) parseOr(vt *variableTracker) (typechecker.Expr, error) {
-	left, err := p.parseAnd(vt)
+func (p *expressionParser) parseOr() (typechecker.Expr, error) {
+	left, err := p.parseAnd()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.peek().Type == lexer.TokenOr {
-		p.next()
-		right, err := p.parseOr(vt)
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenOr {
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		right, err := p.parseOr()
 		if err != nil {
 			return nil, err
 		}
@@ -95,18 +115,24 @@ func (p *expressionParser) parseOr(vt *variableTracker) (typechecker.Expr, error
 }
 
 // parseAnd parses right-associative non-dependent conjunction / sigma: a && b.
-func (p *expressionParser) parseAnd(vt *variableTracker) (typechecker.Expr, error) {
-	left, err := p.parseApp(vt)
+func (p *expressionParser) parseAnd() (typechecker.Expr, error) {
+	left, err := p.parseApp()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.peek().Type == lexer.TokenAnd {
-		p.next()
-		vt.bindAnonymous()
-		defer vt.unbindVariable()
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenAnd {
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		p.vt.bindAnonymous()
+		defer p.vt.unbindVariable()
 
-		right, err := p.parseAnd(vt)
+		right, err := p.parseAnd()
 		if err != nil {
 			return nil, err
 		}
@@ -117,14 +143,21 @@ func (p *expressionParser) parseAnd(vt *variableTracker) (typechecker.Expr, erro
 }
 
 // parseApp parses left-associative function application by juxtaposition: f x y.
-func (p *expressionParser) parseApp(vt *variableTracker) (typechecker.Expr, error) {
-	expr, err := p.parseAtom(vt)
+func (p *expressionParser) parseApp() (typechecker.Expr, error) {
+	expr, err := p.parseAtom()
 	if err != nil {
 		return nil, err
 	}
 
-	for canStartAtom(p.peek().Type) {
-		arg, err := p.parseAtom(vt)
+	for {
+		tok, err := p.l.Peek()
+		if err != nil {
+			return nil, err
+		}
+		if !canStartAtom(tok.Type) {
+			break
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
@@ -156,82 +189,101 @@ func canStartAtom(typ lexer.TokenType) bool {
 	}
 }
 
-func (p *expressionParser) parseAtom(vt *variableTracker) (typechecker.Expr, error) {
-	tok := p.peek()
+func (p *expressionParser) parseAtom() (typechecker.Expr, error) {
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
 
 	switch tok.Type {
 	case lexer.TokenUniverse:
-		p.next()
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
 		return typechecker.Type{}, nil
 
 	case lexer.TokenFalse:
-		p.next()
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
 		return typechecker.False{}, nil
 
 	case lexer.TokenIdent:
-		p.next()
-		if idx, ok := vt.getVariableNum(tok.Literal); ok {
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		if idx, ok := p.vt.getVariableNum(tok.Literal); ok {
 			return typechecker.Variable{Index: idx}, nil
 		}
 		return typechecker.Atom{Name: tok.Literal}, nil
 
 	case lexer.TokenLParen:
-		return p.parseParenOrPair(vt)
+		return p.parseParenOrPair()
 
 	case lexer.TokenLambda:
-		return p.parseLambda(vt)
+		return p.parseLambda()
 
 	case lexer.TokenLet:
-		return p.parseLet(vt)
+		return p.parseLet()
 
 	case lexer.TokenPi:
-		return p.parseDependentBinder(vt, true)
+		return p.parseDependentBinder(true)
 
 	case lexer.TokenSigma:
-		return p.parseDependentBinder(vt, false)
+		return p.parseDependentBinder(false)
 
 	case lexer.TokenFst:
-		p.next()
-		arg, err := p.parseAtom(vt)
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
 		return typechecker.Fst{Pair: arg}, nil
 
 	case lexer.TokenSnd:
-		p.next()
-		arg, err := p.parseAtom(vt)
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
 		return typechecker.Snd{Pair: arg}, nil
 
 	case lexer.TokenInl:
-		p.next()
-		arg, err := p.parseAtom(vt)
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
 		return typechecker.Inl{Value: arg}, nil
 
 	case lexer.TokenInr:
-		p.next()
-		arg, err := p.parseAtom(vt)
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
 		return typechecker.Inr{Value: arg}, nil
 
 	case lexer.TokenAbsurd:
-		p.next()
-		arg, err := p.parseAtom(vt)
+		if _, err := p.l.ReadNext(); err != nil {
+			return nil, err
+		}
+		arg, err := p.parseAtom()
 		if err != nil {
 			return nil, err
 		}
 		return typechecker.Absurd{Proof: arg}, nil
 
 	case lexer.TokenCase:
-		return p.parseCase(vt)
+		return p.parseCase()
 
 	default:
 		return nil, ParseError{
@@ -243,17 +295,25 @@ func (p *expressionParser) parseAtom(vt *variableTracker) (typechecker.Expr, err
 }
 
 // parseParenOrPair parses either a grouped expression `(expr)` or a pair `(first, second)`.
-func (p *expressionParser) parseParenOrPair(vt *variableTracker) (typechecker.Expr, error) {
-	p.next() // consume '('
+func (p *expressionParser) parseParenOrPair() (typechecker.Expr, error) {
+	if _, err := p.l.ReadNext(); err != nil { // consume '('
+		return nil, err
+	}
 
-	first, err := p.parseExpr(vt)
+	first, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
 
-	if p.peek().Type == lexer.TokenComma {
-		p.next() // consume ','
-		second, err := p.parseExpr(vt)
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenComma {
+		if _, err := p.l.ReadNext(); err != nil { // consume ','
+			return nil, err
+		}
+		second, err := p.parseExpr()
 		if err != nil {
 			return nil, err
 		}
@@ -270,8 +330,10 @@ func (p *expressionParser) parseParenOrPair(vt *variableTracker) (typechecker.Ex
 }
 
 // parseLambda parses `l.<ident> <body>`.
-func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, error) {
-	p.next() // consume 'l'
+func (p *expressionParser) parseLambda() (typechecker.Expr, error) {
+	if _, err := p.l.ReadNext(); err != nil { // consume 'l'
+		return nil, err
+	}
 
 	if _, err := p.expect(lexer.TokenDot); err != nil {
 		return nil, err
@@ -281,10 +343,10 @@ func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, e
 		return nil, err
 	}
 
-	vt.bindVariable(nameTok.Literal)
-	defer vt.unbindVariable()
+	p.vt.bindVariable(nameTok.Literal)
+	defer p.vt.unbindVariable()
 
-	body, err := p.parseExpr(vt)
+	body, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -293,8 +355,10 @@ func (p *expressionParser) parseLambda(vt *variableTracker) (typechecker.Expr, e
 }
 
 // parseLet parses `let <ident> [: <type>] = <value>; <body>`.
-func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, error) {
-	p.next() // consume 'let'
+func (p *expressionParser) parseLet() (typechecker.Expr, error) {
+	if _, err := p.l.ReadNext(); err != nil { // consume 'let'
+		return nil, err
+	}
 
 	nameTok, err := p.expect(lexer.TokenIdent)
 	if err != nil {
@@ -302,9 +366,15 @@ func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, erro
 	}
 
 	var varType typechecker.Expr
-	if p.peek().Type == lexer.TokenColon {
-		p.next() // consume ':'
-		varType, err = p.parseExpr(vt)
+	tok, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
+	if tok.Type == lexer.TokenColon {
+		if _, err := p.l.ReadNext(); err != nil { // consume ':'
+			return nil, err
+		}
+		varType, err = p.parseExpr()
 		if err != nil {
 			return nil, err
 		}
@@ -314,7 +384,7 @@ func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, erro
 		return nil, err
 	}
 
-	value, err := p.parseExpr(vt)
+	value, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -323,10 +393,10 @@ func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, erro
 		return nil, err
 	}
 
-	vt.bindVariable(nameTok.Literal)
-	defer vt.unbindVariable()
+	p.vt.bindVariable(nameTok.Literal)
+	defer p.vt.unbindVariable()
 
-	body, err := p.parseExpr(vt)
+	body, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -342,8 +412,10 @@ func (p *expressionParser) parseLet(vt *variableTracker) (typechecker.Expr, erro
 // and `Sigma.<ident>: <domain>(<body>)` / `Ex.<ident>: <domain>(<body>)` / `Exist.<ident>: <domain>(<body>)`.
 // Domain is parsed as a single atom (simple ident/Type or parenthesized expression) so that
 // the `(` introducing the body is never consumed as a function application on the domain.
-func (p *expressionParser) parseDependentBinder(vt *variableTracker, isPi bool) (typechecker.Expr, error) {
-	p.next() // consume Pi/All or Sigma/Ex/Exist
+func (p *expressionParser) parseDependentBinder(isPi bool) (typechecker.Expr, error) {
+	if _, err := p.l.ReadNext(); err != nil { // consume Pi/All or Sigma/Ex/Exist
+		return nil, err
+	}
 
 	if _, err := p.expect(lexer.TokenDot); err != nil {
 		return nil, err
@@ -356,7 +428,7 @@ func (p *expressionParser) parseDependentBinder(vt *variableTracker, isPi bool) 
 		return nil, err
 	}
 
-	domain, err := p.parseAtom(vt)
+	domain, err := p.parseAtom()
 	if err != nil {
 		return nil, err
 	}
@@ -365,10 +437,10 @@ func (p *expressionParser) parseDependentBinder(vt *variableTracker, isPi bool) 
 		return nil, err
 	}
 
-	vt.bindVariable(nameTok.Literal)
-	defer vt.unbindVariable()
+	p.vt.bindVariable(nameTok.Literal)
+	defer p.vt.unbindVariable()
 
-	body, err := p.parseExpr(vt)
+	body, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -383,14 +455,16 @@ func (p *expressionParser) parseDependentBinder(vt *variableTracker, isPi bool) 
 }
 
 // parseCase parses `case(<scrutinee>, <leftBranch>, <rightBranch>)`.
-func (p *expressionParser) parseCase(vt *variableTracker) (typechecker.Expr, error) {
-	p.next() // consume 'case'
+func (p *expressionParser) parseCase() (typechecker.Expr, error) {
+	if _, err := p.l.ReadNext(); err != nil { // consume 'case'
+		return nil, err
+	}
 
 	if _, err := p.expect(lexer.TokenLParen); err != nil {
 		return nil, err
 	}
 
-	scrutinee, err := p.parseExpr(vt)
+	scrutinee, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +472,7 @@ func (p *expressionParser) parseCase(vt *variableTracker) (typechecker.Expr, err
 		return nil, err
 	}
 
-	leftBranch, err := p.parseExpr(vt)
+	leftBranch, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +480,7 @@ func (p *expressionParser) parseCase(vt *variableTracker) (typechecker.Expr, err
 		return nil, err
 	}
 
-	rightBranch, err := p.parseExpr(vt)
+	rightBranch, err := p.parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -421,23 +495,11 @@ func (p *expressionParser) parseCase(vt *variableTracker) (typechecker.Expr, err
 	}, nil
 }
 
-func (p *expressionParser) peek() lexer.Token {
-	if p.pos >= len(p.tokens) {
-		return lexer.Token{Type: lexer.TokenEOF}
-	}
-	return p.tokens[p.pos]
-}
-
-func (p *expressionParser) next() lexer.Token {
-	tok := p.peek()
-	if p.pos < len(p.tokens) {
-		p.pos++
-	}
-	return tok
-}
-
 func (p *expressionParser) expect(typ lexer.TokenType) (lexer.Token, error) {
-	tok := p.peek()
+	tok, err := p.l.Peek()
+	if err != nil {
+		return lexer.Token{}, err
+	}
 	if tok.Type != typ {
 		return lexer.Token{}, ParseError{
 			Token:   tok,
@@ -445,5 +507,5 @@ func (p *expressionParser) expect(typ lexer.TokenType) (lexer.Token, error) {
 			Cause:   ErrUnexpectedToken,
 		}
 	}
-	return p.next(), nil
+	return p.l.ReadNext()
 }

@@ -8,9 +8,23 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func tokenizeAll(l *Lexer) ([]Token, error) {
+	var tokens []Token
+	for {
+		tok, err := l.ReadNext()
+		if err != nil {
+			return nil, err
+		}
+		tokens = append(tokens, tok)
+		if tok.Type == TokenEOF {
+			return tokens, nil
+		}
+	}
+}
+
 func TestDelimitersAndOperators(t *testing.T) {
 	input := ": ; . , ( ) = -> && ||"
-	got, err := NewLexerFromString(input).TokenizeAll()
+	got, err := tokenizeAll(NewLexerFromString(input))
 	require.NoError(t, err)
 
 	want := []Token{
@@ -32,7 +46,7 @@ func TestDelimitersAndOperators(t *testing.T) {
 
 func TestTightlyPackedOperators(t *testing.T) {
 	input := "(p->q)&&p||r"
-	got, err := NewLexerFromString(input).TokenizeAll()
+	got, err := tokenizeAll(NewLexerFromString(input))
 	require.NoError(t, err)
 
 	wantTypes := []TokenType{
@@ -51,7 +65,7 @@ func TestKeywordsAndIdentifiers(t *testing.T) {
 	input := "axiom theorem let Type False absurd Pi All Sigma Exist Ex l fst snd inl inr case " +
 		"Axiom Theorem Let let1 type false all pi sigma exist ex l1 logic fst_1 scd TypeA _foo x_2"
 
-	got, err := NewLexerFromString(input).TokenizeAll()
+	got, err := tokenizeAll(NewLexerFromString(input))
 	require.NoError(t, err)
 
 	want := []struct {
@@ -106,20 +120,20 @@ func TestKeywordsAndIdentifiers(t *testing.T) {
 
 func TestCommentsAndWhitespace(t *testing.T) {
 	t.Run("empty input", func(t *testing.T) {
-		got, err := NewLexerFromString("").TokenizeAll()
+		got, err := tokenizeAll(NewLexerFromString(""))
 		require.NoError(t, err)
 		require.Equal(t, []Token{{Type: TokenEOF, Line: 1, Column: 1}}, got)
 	})
 
 	t.Run("comment only without trailing newline", func(t *testing.T) {
-		got, err := NewLexerFromString("// just a comment").TokenizeAll()
+		got, err := tokenizeAll(NewLexerFromString("// just a comment"))
 		require.NoError(t, err)
 		require.Equal(t, []Token{{Type: TokenEOF, Line: 1, Column: 18}}, got)
 	})
 
 	t.Run("multiline with comments and CRLF", func(t *testing.T) {
 		input := "// header\r\n\t p: Type; // inline\n// trailing"
-		got, err := NewLexerFromString(input).TokenizeAll()
+		got, err := tokenizeAll(NewLexerFromString(input))
 		require.NoError(t, err)
 
 		want := []Token{
@@ -139,7 +153,7 @@ q: Type;
 modus_ponus: ((p -> q) && p) -> q;
 modus_ponus = l.and((fst and) (snd and));`
 
-	got, err := NewLexerFromString(input).TokenizeAll()
+	got, err := tokenizeAll(NewLexerFromString(input))
 	require.NoError(t, err)
 
 	want := []Token{
@@ -197,7 +211,7 @@ entity: Type;
 all_humans_are_mortal: All.x: entity(human x -> mortal x);
 socrates_is_mortal = (all_humans_are_mortal socrates) socrates_is_human;`
 
-	got, err := NewLexerFromReader(strings.NewReader(input)).TokenizeAll()
+	got, err := tokenizeAll(NewLexerFromReader(strings.NewReader(input)))
 	require.NoError(t, err)
 
 	want := []Token{
@@ -312,7 +326,7 @@ func TestLexerErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewLexerFromString(tt.input).TokenizeAll()
+			_, err := tokenizeAll(NewLexerFromString(tt.input))
 			require.Error(t, err)
 			require.ErrorIs(t, err, ErrUnexpectedChar)
 
@@ -329,5 +343,75 @@ func TestLexerErrors(t *testing.T) {
 		ioErr := errors.New("boom")
 		_, err := NewLexer(failingRuneReader{err: ioErr}).ReadNext()
 		require.ErrorIs(t, err, ioErr)
+	})
+}
+
+func TestPeekAndReadNext(t *testing.T) {
+	t.Run("peek is idempotent and matches subsequent ReadNext", func(t *testing.T) {
+		l := NewLexerFromString("p -> q")
+
+		tok1, err := l.Peek()
+		require.NoError(t, err)
+		require.Equal(t, TokenIdent, tok1.Type)
+		require.Equal(t, "p", tok1.Literal)
+
+		tok1Again, err := l.Peek()
+		require.NoError(t, err)
+		require.Equal(t, tok1, tok1Again)
+
+		consumed1, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, tok1, consumed1)
+
+		tok2, err := l.Peek()
+		require.NoError(t, err)
+		require.Equal(t, TokenArrow, tok2.Type)
+
+		consumed2, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, tok2, consumed2)
+
+		consumed3, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, TokenIdent, consumed3.Type)
+		require.Equal(t, "q", consumed3.Literal)
+
+		eof, err := l.Peek()
+		require.NoError(t, err)
+		require.Equal(t, TokenEOF, eof.Type)
+	})
+
+	t.Run("ReadNext without Peek does not duplicate first token", func(t *testing.T) {
+		l := NewLexerFromString("a b")
+
+		first, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, "a", first.Literal)
+
+		second, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, "b", second.Literal)
+
+		eof, err := l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, TokenEOF, eof.Type)
+	})
+
+	t.Run("Peek propagates lex error without losing previous token", func(t *testing.T) {
+		l := NewLexerFromString("a @")
+
+		tok, err := l.Peek()
+		require.NoError(t, err)
+		require.Equal(t, "a", tok.Literal)
+
+		tok, err = l.ReadNext()
+		require.NoError(t, err)
+		require.Equal(t, "a", tok.Literal)
+
+		_, err = l.Peek()
+		require.ErrorIs(t, err, ErrUnexpectedChar)
+
+		_, err = l.ReadNext()
+		require.ErrorIs(t, err, ErrUnexpectedChar)
 	})
 }

@@ -90,12 +90,12 @@ func TestParserStatementErrors(t *testing.T) {
 		{
 			name:        "incomplete axiom",
 			src:         "axiom p:;",
-			wantContain: "incomplete axiom declaration",
+			wantContain: "unexpected token SEMICOLON",
 		},
 		{
 			name:        "incomplete theorem",
 			src:         "theorem t;",
-			wantContain: "incomplete theorem declaration",
+			wantContain: "expected ':'",
 		},
 		{
 			name:        "axiom with equals instead of colon",
@@ -112,6 +112,11 @@ func TestParserStatementErrors(t *testing.T) {
 			src:         "Type: Type;",
 			wantContain: "expected 'axiom', 'theorem', or identifier",
 		},
+		{
+			name:        "missing semicolon between statements",
+			src:         "axiom p: Type theorem q: Type;",
+			wantContain: "unexpected trailing token",
+		},
 	}
 
 	for _, tt := range tests {
@@ -122,4 +127,9 @@ func TestParserStatementErrors(t *testing.T) {
 			require.Contains(t, err.Error(), tt.wantContain)
 		})
 	}
+
+	t.Run("propagates lex error inside statement without panic", func(t *testing.T) {
+		_, err := NewParser(lexer.NewLexerFromString("axiom p: A @ B;")).Parse()
+		require.ErrorIs(t, err, lexer.ErrUnexpectedChar)
+	})
 }

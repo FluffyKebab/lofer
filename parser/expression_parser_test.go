@@ -11,10 +11,9 @@ import (
 
 func parseExprString(t *testing.T, src string) typechecker.Expr {
 	t.Helper()
-	tokens, err := lexer.NewLexerFromString(src).TokenizeAll()
-	require.NoError(t, err)
+	l := lexer.NewLexerFromString(src)
 
-	expr, err := newExpressionParser(tokens).parse(newVariableTracker())
+	expr, err := newExpressionParser(l, newVariableTracker()).parse()
 	require.NoError(t, err)
 	return expr
 }
@@ -289,27 +288,29 @@ func TestExpressionParserPrecedence(t *testing.T) {
 	}
 	require.True(t, want.Equals(got), "expected %v, got %v", want, got)
 
-	// Without TokenEOF terminator (e.g. slice passed from statement splitter)
-	tokens, err := lexer.NewLexerFromString("((p -> q) && p) -> q").TokenizeAll()
-	require.NoError(t, err)
-	withoutEOF := tokens[:len(tokens)-1]
-	expr, err := newExpressionParser(withoutEOF).parse(newVariableTracker())
+	// nil variableTracker defaults cleanly
+	expr, err := newExpressionParser(lexer.NewLexerFromString("((p -> q) && p) -> q"), nil).parse()
 	require.NoError(t, err)
 	require.Equal(t, "(p -> q) && p -> q", expr.String())
 }
 
 func TestExpressionParserErrors(t *testing.T) {
-	t.Run("empty token slice", func(t *testing.T) {
-		_, err := newExpressionParser(nil).parse(newVariableTracker())
+	t.Run("empty input", func(t *testing.T) {
+		_, err := newExpressionParser(lexer.NewLexerFromString(""), newVariableTracker()).parse()
 		require.ErrorIs(t, err, ErrEmptyExpression)
 	})
 
-	t.Run("empty input string", func(t *testing.T) {
-		tokens, err := lexer.NewLexerFromString("   ").TokenizeAll()
-		require.NoError(t, err)
-
-		_, err = newExpressionParser(tokens).parse(newVariableTracker())
+	t.Run("whitespace only input", func(t *testing.T) {
+		_, err := newExpressionParser(lexer.NewLexerFromString("   "), newVariableTracker()).parse()
 		require.ErrorIs(t, err, ErrEmptyExpression)
+	})
+
+	t.Run("lex error inside expression returns LexError without panic", func(t *testing.T) {
+		_, err := newExpressionParser(lexer.NewLexerFromString("A @ B"), newVariableTracker()).parse()
+		require.ErrorIs(t, err, lexer.ErrUnexpectedChar)
+
+		var lexErr lexer.LexError
+		require.ErrorAs(t, err, &lexErr)
 	})
 
 	tests := []struct {
@@ -355,10 +356,7 @@ func TestExpressionParserErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			tokens, err := lexer.NewLexerFromString(tt.src).TokenizeAll()
-			require.NoError(t, err)
-
-			_, err = newExpressionParser(tokens).parse(newVariableTracker())
+			_, err := newExpressionParser(lexer.NewLexerFromString(tt.src), newVariableTracker()).parse()
 			require.Error(t, err)
 			require.ErrorIs(t, err, ErrUnexpectedToken)
 

@@ -116,9 +116,9 @@ conclusion =
     // Assume p (bound as vp); goal is now v.
     l.vp
         // Derive r step-by-step using local let bindings.
-        let pq: p || q = inl vp;
-        let rs = p1 pq;
-        let vr = fst rs;
+        let p_or_q: p || q = inl vp;
+        let r_and_s = p1 p_or_q;
+        let vr = fst r_and_s;
 
         // Split on p3 : t || v and produce v in both branches.
         case(

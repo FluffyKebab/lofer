@@ -9,6 +9,9 @@ import (
 
 type Lexer struct {
 	inputStream io.RuneReader
+	cur         Token
+	curErr      error
+	hasCur      bool
 	buffered    rune
 	hasBuffered bool
 	eof         bool
@@ -38,9 +41,30 @@ func NewLexerFromString(s string) *Lexer {
 	return NewLexer(strings.NewReader(s))
 }
 
-// ReadNext returns the next token from the input stream.
+// ReadNext returns the next token from the input stream, consuming any peeked token first.
 // At end of input, it returns Token{Type: TokenEOF} and a nil error.
 func (l *Lexer) ReadNext() (Token, error) {
+	if l.hasCur {
+		l.hasCur = false
+		err := l.curErr
+		l.curErr = nil
+		return l.cur, err
+	}
+
+	return l.nextToken()
+}
+
+// Peek returns the next token from the input stream without consuming it.
+func (l *Lexer) Peek() (Token, error) {
+	if !l.hasCur {
+		l.cur, l.curErr = l.nextToken()
+		l.hasCur = true
+	}
+
+	return l.cur, l.curErr
+}
+
+func (l *Lexer) nextToken() (Token, error) {
 	if err := l.skipWhitespaceAndComments(); err != nil {
 		return Token{}, err
 	}
@@ -95,21 +119,6 @@ func (l *Lexer) ReadNext() (Token, error) {
 		Line:   startLine,
 		Column: startCol,
 		Rune:   r,
-	}
-}
-
-// TokenizeAll reads and returns all remaining tokens, ending with TokenEOF.
-func (l *Lexer) TokenizeAll() ([]Token, error) {
-	var tokens []Token
-	for {
-		tok, err := l.ReadNext()
-		if err != nil {
-			return nil, err
-		}
-		tokens = append(tokens, tok)
-		if tok.Type == TokenEOF {
-			return tokens, nil
-		}
 	}
 }
 

@@ -7,60 +7,46 @@ import (
 )
 
 type Parser struct {
-	lexer *lexer.Lexer
+	l *lexer.Lexer
 }
 
 func NewParser(l *lexer.Lexer) *Parser {
-	return &Parser{lexer: l}
+	return &Parser{l: l}
 }
 
 func (p *Parser) Parse() ([]Statement, error) {
-	tokens, err := p.lexer.TokenizeAll()
-	if err != nil {
-		return nil, err
-	}
-
-	ep := newExpressionParser(tokens)
 	statements := make([]Statement, 0)
 
 	for {
-		for ep.peek().Type == lexer.TokenSemicolon {
-			ep.next()
+		p.consumeSemicolons()
+
+		tok, err := p.l.Peek()
+		if err != nil {
+			return nil, err
 		}
-		if ep.peek().Type == lexer.TokenEOF {
+		if tok.Type == lexer.TokenEOF {
 			break
 		}
 
-		stmt, err := p.parseStatement(ep)
+		stmt, err := p.parseStatement()
 		if err != nil {
 			return nil, err
 		}
 		statements = append(statements, stmt)
 
-		switch ep.peek().Type {
-		case lexer.TokenSemicolon:
-			ep.next()
-		case lexer.TokenEOF:
-			return statements, nil
-		default:
-			tok := ep.peek()
-			return nil, ParseError{
-				Token:   tok,
-				Message: fmt.Sprintf("unexpected trailing token %s", tok),
-				Cause:   ErrUnexpectedToken,
-			}
+		if err := p.checkSemicolon(); err != nil {
+			return nil, err
 		}
 	}
 
 	return statements, nil
 }
 
-func isStatementEnd(typ lexer.TokenType) bool {
-	return typ == lexer.TokenSemicolon || typ == lexer.TokenEOF
-}
-
-func (p *Parser) parseStatement(ep *expressionParser) (Statement, error) {
-	first := ep.peek()
+func (p *Parser) parseStatement() (Statement, error) {
+	first, err := p.l.Peek()
+	if err != nil {
+		return nil, err
+	}
 
 	switch first.Type {
 	case lexer.TokenAxiom, lexer.TokenTheorem:
@@ -68,10 +54,10 @@ func (p *Parser) parseStatement(ep *expressionParser) (Statement, error) {
 		if first.Type == lexer.TokenTheorem {
 			kind = DeclTheorem
 		}
-		return p.parseTypeDecl(kind, ep)
+		return p.parseTypeDecl(kind)
 
 	case lexer.TokenIdent:
-		return p.parseValueDef(ep)
+		return p.parseValueDef()
 
 	default:
 		return nil, ParseError{
@@ -82,18 +68,16 @@ func (p *Parser) parseStatement(ep *expressionParser) (Statement, error) {
 	}
 }
 
-func (p *Parser) parseTypeDecl(kind DeclKind, ep *expressionParser) (Statement, error) {
-	startTok := ep.next() // consume 'axiom' or 'theorem'
-
-	if isStatementEnd(ep.peek().Type) {
-		return nil, ParseError{
-			Token:   startTok,
-			Message: fmt.Sprintf("incomplete %s declaration", kind),
-			Cause:   ErrUnexpectedToken,
-		}
+func (p *Parser) parseTypeDecl(kind DeclKind) (Statement, error) {
+	startTok, err := p.l.ReadNext() // consume 'axiom' or 'theorem'
+	if err != nil {
+		return nil, err
 	}
 
-	nameTok := ep.peek()
+	nameTok, err := p.l.ReadNext() // consume identifier
+	if err != nil {
+		return nil, err
+	}
 	if nameTok.Type != lexer.TokenIdent {
 		return nil, ParseError{
 			Token:   nameTok,
@@ -101,17 +85,11 @@ func (p *Parser) parseTypeDecl(kind DeclKind, ep *expressionParser) (Statement, 
 			Cause:   ErrUnexpectedToken,
 		}
 	}
-	ep.next()
 
-	if isStatementEnd(ep.peek().Type) {
-		return nil, ParseError{
-			Token:   startTok,
-			Message: fmt.Sprintf("incomplete %s declaration", kind),
-			Cause:   ErrUnexpectedToken,
-		}
+	colonTok, err := p.l.ReadNext() // consume colon
+	if err != nil {
+		return nil, err
 	}
-
-	colonTok := ep.peek()
 	if colonTok.Type != lexer.TokenColon {
 		return nil, ParseError{
 			Token:   colonTok,
@@ -119,17 +97,8 @@ func (p *Parser) parseTypeDecl(kind DeclKind, ep *expressionParser) (Statement, 
 			Cause:   ErrUnexpectedToken,
 		}
 	}
-	ep.next()
 
-	if isStatementEnd(ep.peek().Type) {
-		return nil, ParseError{
-			Token:   startTok,
-			Message: fmt.Sprintf("incomplete %s declaration", kind),
-			Cause:   ErrUnexpectedToken,
-		}
-	}
-
-	expr, err := ep.parseExpr(newVariableTracker())
+	expr, err := newExpressionParser(p.l, newVariableTracker()).parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -142,18 +111,16 @@ func (p *Parser) parseTypeDecl(kind DeclKind, ep *expressionParser) (Statement, 
 	}, nil
 }
 
-func (p *Parser) parseValueDef(ep *expressionParser) (Statement, error) {
-	nameTok := ep.next() // consume identifier
-
-	if isStatementEnd(ep.peek().Type) {
-		return nil, ParseError{
-			Token:   nameTok,
-			Message: "incomplete statement",
-			Cause:   ErrUnexpectedToken,
-		}
+func (p *Parser) parseValueDef() (Statement, error) {
+	nameTok, err := p.l.ReadNext() // consume identifier
+	if err != nil {
+		return nil, err
 	}
 
-	opTok := ep.peek()
+	opTok, err := p.l.ReadNext() // consume =
+	if err != nil {
+		return nil, err
+	}
 	if opTok.Type == lexer.TokenColon {
 		return nil, ParseError{
 			Token:   nameTok,
@@ -168,17 +135,8 @@ func (p *Parser) parseValueDef(ep *expressionParser) (Statement, error) {
 			Cause:   ErrUnexpectedToken,
 		}
 	}
-	ep.next()
 
-	if isStatementEnd(ep.peek().Type) {
-		return nil, ParseError{
-			Token:   nameTok,
-			Message: "incomplete statement",
-			Cause:   ErrUnexpectedToken,
-		}
-	}
-
-	expr, err := ep.parseExpr(newVariableTracker())
+	expr, err := newExpressionParser(p.l, newVariableTracker()).parseExpr()
 	if err != nil {
 		return nil, err
 	}
@@ -188,4 +146,39 @@ func (p *Parser) parseValueDef(ep *expressionParser) (Statement, error) {
 		Value: expr,
 		Line:  nameTok.Line,
 	}, nil
+}
+
+func (p *Parser) checkSemicolon() error {
+	tok, err := p.l.Peek()
+	if err != nil {
+		return err
+	}
+	if tok.Type == lexer.TokenSemicolon || tok.Type == lexer.TokenEOF {
+		return nil
+	}
+
+	return ParseError{
+		Token:   tok,
+		Message: fmt.Sprintf("unexpected trailing token %s", tok),
+		Cause:   ErrUnexpectedToken,
+	}
+}
+
+func (p *Parser) consumeSemicolons() error {
+	for {
+		tok, err := p.l.Peek()
+		if err != nil {
+			return err
+		}
+		if tok.Type != lexer.TokenSemicolon {
+			break
+		}
+
+		_, err = p.l.ReadNext()
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
