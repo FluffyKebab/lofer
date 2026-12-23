@@ -44,3 +44,18 @@ func (c *Context) GetGlobal(name string) (Expr, error) {
 
 	return nil, UndefinedGlobalError{Name: name}
 }
+
+func (c *Context) Copy() *Context {
+	bindings := make([]Expr, len(c.bindings))
+	copy(bindings, c.bindings)
+
+	globals := make(map[string]Expr, len(c.globals))
+	for k, v := range c.globals {
+		globals[k] = v
+	}
+
+	return &Context{
+		bindings: bindings,
+		globals:  globals,
+	}
+}

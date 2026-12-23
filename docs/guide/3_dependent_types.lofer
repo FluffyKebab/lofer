@@ -1,4 +1,4 @@
-// Chapter 3: Dependent Types (Draft)
+// Chapter 3: Dependent Types 
 //
 // Run this file with:
 //   go run ./cmd/lofer run -v docs/guide/3_dependent_types.lofer

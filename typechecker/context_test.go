@@ -68,4 +68,41 @@ func TestContext(t *testing.T) {
 		_, ok = ctx.GetVarType(0)
 		require.False(t, ok, "bindings should be removed after failed check")
 	})
+
+	t.Run("copy creates independent bindings and globals", func(t *testing.T) {
+		ctx := EmptyContext().AddGlobal("A", Type{})
+		ctx.BindVar(Atom{"A"})
+
+		cloned := ctx.Copy()
+		cloned.AddGlobal("B", Type{})
+		cloned.BindVar(Atom{"B"})
+
+		// Original context is unaffected by mutations to the copy.
+		_, err := ctx.GetGlobal("B")
+		require.ErrorIs(t, err, ErrUndefinedGlobal)
+		_, ok := ctx.GetVarType(1)
+		require.False(t, ok)
+
+		// Copy retains original entries and has its own additions.
+		gA, err := cloned.GetGlobal("A")
+		require.NoError(t, err)
+		require.Equal(t, Type{}, gA)
+		gB, err := cloned.GetGlobal("B")
+		require.NoError(t, err)
+		require.Equal(t, Type{}, gB)
+
+		v0, ok := cloned.GetVarType(0)
+		require.True(t, ok)
+		require.Equal(t, Atom{"B"}, v0)
+		v1, ok := cloned.GetVarType(1)
+		require.True(t, ok)
+		require.Equal(t, Atom{"A"}, v1)
+
+		// Unbinding on copy does not affect original.
+		cloned.UnbindVar()
+		cloned.UnbindVar()
+		origV0, ok := ctx.GetVarType(0)
+		require.True(t, ok)
+		require.Equal(t, Atom{"A"}, origV0)
+	})
 }

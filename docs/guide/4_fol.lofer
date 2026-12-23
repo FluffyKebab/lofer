@@ -1,4 +1,4 @@
-// Chapter 4: First-Order Logic (FOL) (Draft)
+// Chapter 4: First-Order Logic (FOL)
 //
 // Run this file with:
 //   go run ./cmd/lofer run -v docs/guide/4_fol.lofer
